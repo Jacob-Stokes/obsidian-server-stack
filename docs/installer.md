@@ -24,18 +24,22 @@ It's light: a test install with three vaults (two on self-hosted LiveSync, one o
 | Each Official Sync vault | ~25 MB | ~0.3 GB image, shared |
 | [Obsidian app](obsidian-app.md), optional, per vault | 325–400 MB, more with many plugins or the browser tab open | ~5 GB image (1.3 GB download), shared, plus ~0.4 GB per vault |
 
+## Container names
+
+Every container, network and volume name starts with a prefix, `oss-` by default (`oss-obsidian-api`, `oss-obsidian-mcp`, `oss-obsidian-couchdb`), so the stack's names don't collide with anything else on the machine. A first install asks for it: Enter keeps `oss-`, another value replaces it, and `none` drops it for the bare names. Scripted installs take `--prefix`. The prefix is saved as `INSTANCE_PREFIX` in `.env` and can't be changed after install. Installs from before the default keep their bare names.
+
 ## Running a second instance
 
 Multiple vaults and multiple sync accounts fit in one install. A second, separate install is for vaults that need their own MCP endpoint and token, for example one set for one person or agent and another set for another, since a token sees every vault in its install. It's also a way to try a new version alongside a working one.
 
-Give the second install its own prefix and port before running `./install.sh`:
+Give the second install its own port before running `./install.sh`, and its own prefix when the installer asks (e.g. `oss2-`):
 
 ```bash
 cp .env.example .env
-sed -i 's/^INSTANCE_PREFIX=.*/INSTANCE_PREFIX=test-/; s/^MCP_PORT=.*/MCP_PORT=7102/' .env
+sed -i 's/^MCP_PORT=.*/MCP_PORT=7102/' .env
 ```
 
-Its containers and networks get the prefix, and its command is named after it, e.g. `obsidian-stack-test`. If both use self-hosted LiveSync, the second also needs a different `COUCHDB_PORT` in `sync/couchdb/.env`.
+Its containers and networks get the prefix, and its command is named after it, e.g. `obsidian-stack-oss2`. If both use self-hosted LiveSync, the second also needs a different `COUCHDB_PORT` in `sync/couchdb/.env`.
 
 ## Updating and uninstalling
 

@@ -17,12 +17,12 @@
 # Run from the install folder (docker compose --profile caddy up -d), or set
 # COMPOSE_PROFILES=caddy in its .env so every `docker compose up` includes it.
 
-name: ${INSTANCE_PREFIX:-}obsidian-couchdb
+name: ${INSTANCE_PREFIX-oss-}obsidian-couchdb
 
 services:
   couchdb:
     image: couchdb:3.5.3
-    container_name: ${INSTANCE_PREFIX:-}obsidian-couchdb
+    container_name: ${INSTANCE_PREFIX-oss-}obsidian-couchdb
     labels:
       obsidian-server-stack.id: ${STACK_ID:?Set STACK_ID in .env}
       obsidian-server-stack.role: couchdb
@@ -57,7 +57,7 @@ services:
   # CORS and size limits. Per-vault databases are created by install.sh.
   couchdb-init:
     image: curlimages/curl:8.23.0
-    container_name: ${INSTANCE_PREFIX:-}obsidian-couchdb-init
+    container_name: ${INSTANCE_PREFIX-oss-}obsidian-couchdb-init
     labels:
       obsidian-server-stack.id: ${STACK_ID:?Set STACK_ID in .env}
       obsidian-server-stack.role: couchdb-init
@@ -78,7 +78,7 @@ services:
   # --profile caddy — public domain + automatic Let's Encrypt TLS
   caddy:
     image: caddy:2.10
-    container_name: ${INSTANCE_PREFIX:-}obsidian-couchdb-caddy
+    container_name: ${INSTANCE_PREFIX-oss-}obsidian-couchdb-caddy
     labels:
       obsidian-server-stack.id: ${STACK_ID:?Set STACK_ID in .env}
       obsidian-server-stack.role: couchdb
@@ -103,7 +103,7 @@ services:
   # --profile tailscale — no domain needed, HTTPS via *.ts.net
   tailscale:
     image: tailscale/tailscale:v1.88
-    container_name: ${INSTANCE_PREFIX:-}obsidian-couchdb-tailscale
+    container_name: ${INSTANCE_PREFIX-oss-}obsidian-couchdb-tailscale
     labels:
       obsidian-server-stack.id: ${STACK_ID:?Set STACK_ID in .env}
       obsidian-server-stack.role: couchdb
@@ -129,8 +129,8 @@ services:
 
   # --profile cloudflare — Cloudflare Tunnel
   cloudflared:
-    image: cloudflare/cloudflared:2025.9.1
-    container_name: ${INSTANCE_PREFIX:-}obsidian-couchdb-cloudflared
+    image: cloudflare/cloudflared:2026.12.0
+    container_name: ${INSTANCE_PREFIX-oss-}obsidian-couchdb-cloudflared
     labels:
       obsidian-server-stack.id: ${STACK_ID:?Set STACK_ID in .env}
       obsidian-server-stack.role: couchdb
@@ -148,5 +148,5 @@ services:
 # Shared with every vault's LiveSync worker; created by obsidian-stack.
 networks:
   livesync:
-    name: ${INSTANCE_PREFIX:-}obsidian-livesync
+    name: ${INSTANCE_PREFIX-oss-}obsidian-livesync
     external: true

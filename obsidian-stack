@@ -304,7 +304,8 @@ this script lives in.
 
 Without questions: --yes answers every question with its default, and
 these options answer specific ones:
-  --name NAME  --source livesync|existing-livesync|official|git|none
+  --name NAME  --prefix PREFIX|none (first install only)
+  --source livesync|existing-livesync|official|git|none
   --device-url URL  --git-repo URL  --official-vault NAME  --reuse-login yes|no
   --app yes|no  --app-port N  --plugins yes|no (restricted mode off)
   --settings-sync yes|no  --plugin-changes yes|no
@@ -335,12 +336,42 @@ ME="$0"
 COUCHDB_READY=""
 
 load_env() {
+  # An install from before the oss- default has no INSTANCE_PREFIX line and
+  # runs with bare names; write that down so it keeps them.
+  if [ -f .env ] && ! grep -q '^INSTANCE_PREFIX=' .env \
+    && [ -n "$(grep '^STACK_ID=' .env | cut -d= -f2- | tr -d '"')" ]; then
+    echo 'INSTANCE_PREFIX=""' >> .env
+  fi
   # shellcheck disable=SC1091
   [ -f .env ] && source .env
-  P="${INSTANCE_PREFIX:-}"
+  # unset: the default; set but empty: no prefix
+  P="${INSTANCE_PREFIX-oss-}"
   STACK_ID="${STACK_ID:-}"
   # The MCP is checked at localhost, except from inside the manager add-on
   MCP_HEALTH="${OBSIDIAN_MCP_HEALTH_URL:-http://localhost:${MCP_PORT:-7002}/health}"
+}
+
+# choose_prefix — the container-name prefix, asked on a first install only:
+# names carry it from then on, so it can't change afterwards.
+choose_prefix() {
+  local cur="${INSTANCE_PREFIX-oss-}" a
+  info "Container names start with a prefix (${cur:-none}obsidian-api), so they"
+  info "don't collide with anything else here. It can't be changed after install."
+  while :; do
+    ask "Name prefix [${cur:-none}] (Enter keeps it, none for no prefix): " a prefix
+    case "$a" in
+      "") a="$cur" ;;
+      none|-) a="" ;;
+    esac
+    [ -z "$a" ] || [[ "$a" == *- ]] || a="$a-"
+    [ -z "$a" ] || [[ "$a" =~ ^[a-z0-9][a-z0-9-]*$ ]] && break
+    [ -z "$NONINTERACTIVE" ] && [ -z "${PRESET[prefix]+set}" ] \
+      || die "--prefix takes lowercase letters, digits and - (or none)"
+    warn "Use lowercase letters, digits and - only"
+  done
+  set_env .env INSTANCE_PREFIX "$a" force
+  P="$a"
+  ok "Container prefix: ${a:-none}"
 }
 
 require_installed() {
@@ -1744,6 +1775,8 @@ cmd_install() {
   fi
   chmod 600 .env
   load_env
+  if [ -z "$STACK_ID" ]; then choose_prefix; load_env
+  else info "Container prefix: ${P:-none} ${C_DIM}(from .env)${C_0}"; fi
   if [ -z "${API_KEY:-}" ]; then set_env .env API_KEY "$(openssl rand -hex 32)"; ok "Generated the internal API key"; fi
   if [ -z "${MCP_BEARER_TOKEN:-}" ]; then set_env .env MCP_BEARER_TOKEN "$(openssl rand -hex 32)"; ok "Generated the MCP bearer token"; fi
   if [ -z "$STACK_ID" ]; then set_env .env STACK_ID "$(openssl rand -hex 8)"; ok "Generated this install's id ${C_DIM}(labels its containers)${C_0}"; fi
@@ -1767,8 +1800,8 @@ cmd_install() {
   if [ -n "$foreign" ]; then
     die "container name(s) already in use by something else on this machine:
 $(echo "$foreign" | tr ' ' '\n' | sed '/^$/d;s/^/    /')
-  Set INSTANCE_PREFIX in .env (e.g. INSTANCE_PREFIX=test-) to run a second,
-  separate instance alongside the existing one, then re-run this script."
+  To run this install alongside it, give this one another prefix: set
+  INSTANCE_PREFIX in .env (e.g. INSTANCE_PREFIX=oss2-), then re-run: $ME install"
   fi
 
   # obsidian-api and every sync container run as uid/gid 1000. If the vault
@@ -1826,7 +1859,8 @@ offer_link() {
 
 default_link_name() {
   # A second install (with a prefix) gets its own command name.
-  if [ -n "$P" ]; then echo "obsidian-stack-${P%-}"; else echo obsidian-stack; fi
+  # the default prefix keeps the plain name
+  if [ -n "$P" ] && [ "$P" != oss- ]; then echo "obsidian-stack-${P%-}"; else echo obsidian-stack; fi
 }
 
 cmd_link() {
@@ -2115,7 +2149,7 @@ parse_opts() {
     case "$1" in
       --yes|-y) NONINTERACTIVE=1; PRESET[confirm]=y ;;
       --json) JSON=1 ;;
-      --name|--source|--device-url|--app|--app-port|--plugins|--settings-sync|--plugin-changes|--git-repo|--official-vault|--reuse-login|--tail|--https|--domain|--acme-email|--ts-hostname|--tailscale-serve)
+      --name|--prefix|--source|--device-url|--app|--app-port|--plugins|--settings-sync|--plugin-changes|--git-repo|--official-vault|--reuse-login|--tail|--https|--domain|--acme-email|--ts-hostname|--tailscale-serve)
         [ $# -ge 2 ] || die "$1 needs a value"
         key="${1#--}"; val="$2"
         case "$key" in
