@@ -1,4 +1,4 @@
-name: ${INSTANCE_PREFIX:-}obsidian-server-stack
+name: ${INSTANCE_PREFIX-oss-}obsidian-server-stack
 
 # Every vault's services (its sync, and the Obsidian app if enabled), CouchDB
 # and the manager add-on, written by obsidian-stack, so `docker compose ps`,
@@ -14,8 +14,8 @@ services:
   obsidian-api:
     build:
       context: ./services/obsidian-api
-    image: ${INSTANCE_PREFIX:-}obsidian-api:local
-    container_name: ${INSTANCE_PREFIX:-}obsidian-api
+    image: ${INSTANCE_PREFIX-oss-}obsidian-api:local
+    container_name: ${INSTANCE_PREFIX-oss-}obsidian-api
     labels:
       obsidian-server-stack.id: ${STACK_ID:?Set STACK_ID in .env}
       obsidian-server-stack.role: core
@@ -40,8 +40,8 @@ services:
   obsidian-mcp:
     build:
       context: ./services/obsidian-mcp
-    image: ${INSTANCE_PREFIX:-}obsidian-mcp:local
-    container_name: ${INSTANCE_PREFIX:-}obsidian-mcp
+    image: ${INSTANCE_PREFIX-oss-}obsidian-mcp:local
+    container_name: ${INSTANCE_PREFIX-oss-}obsidian-mcp
     labels:
       obsidian-server-stack.id: ${STACK_ID:?Set STACK_ID in .env}
       obsidian-server-stack.role: core
@@ -56,11 +56,11 @@ services:
       OBSIDIAN_MAX_ATTACHMENT_BYTES: ${OBSIDIAN_MAX_ATTACHMENT_BYTES:-10485760}
       # For the optional Obsidian app add-on: its containers are named
       # <prefix>obsidian-<vault id>-app, and share this token.
-      OBSIDIAN_APP_HOST_PREFIX: ${INSTANCE_PREFIX:-}
+      OBSIDIAN_APP_HOST_PREFIX: ${INSTANCE_PREFIX-oss-}
       OBSIDIAN_APP_TOKEN: ${OBSIDIAN_APP_TOKEN:-}
       # For the optional manager add-on (extras/manager); its tools are only
       # offered when OBSIDIAN_MANAGER_TOKEN is set.
-      OBSIDIAN_MANAGER_URL: http://${INSTANCE_PREFIX:-}obsidian-manager:7320
+      OBSIDIAN_MANAGER_URL: http://${INSTANCE_PREFIX-oss-}obsidian-manager:7320
       OBSIDIAN_MANAGER_TOKEN: ${OBSIDIAN_MANAGER_TOKEN:-}
       # Optional OAuth for clients that need a login (docs/mcp.md): on when
       # MCP_OAUTH_ISSUER and MCP_OAUTH_CANONICAL_URL are set.
@@ -87,5 +87,5 @@ networks:
   obsidian-net:
     # Fixed name, so the optional Obsidian app add-on (extras/obsidian-app)
     # can join it and obsidian-mcp can reach it.
-    name: ${INSTANCE_PREFIX:-}obsidian-internal
+    name: ${INSTANCE_PREFIX-oss-}obsidian-internal
     driver: bridge
