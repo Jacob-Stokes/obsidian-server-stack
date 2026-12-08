@@ -10,9 +10,12 @@ Requires Linux with Docker (Compose v2), `openssl` and `curl`, plus `ssh-keygen`
 
 The installer generates secrets, starts the core containers, adds a first vault, and offers to put an `obsidian-stack` command on the PATH for managing the install afterwards. Once finished, the MCP endpoint is at `http://localhost:7002/mcp`, with its bearer token in `.env`.
 
-![The installer, sped up](https://raw.githubusercontent.com/Jacob-Stokes/obsidian-server-stack/main/assets/installer.gif)
+![Obsidian installer preview](https://raw.githubusercontent.com/Jacob-Stokes/obsidian-server-stack/main/assets/installer-preview.gif)
 
-*A full install with one self-hosted LiveSync vault, sped up.*
+Keep the LiveSync pairing screen private. The Setup URI and its passphrase
+together contain the settings a device needs to join the vault. Do not record
+that screen or paste its output into issues or chat. Generating a new URI
+does not invalidate an earlier one.
 
 It's light: a test install with three vaults (two on self-hosted LiveSync, one on Official Sync) idles at about 230 MB of RAM and next to no CPU. Measured per part:
 

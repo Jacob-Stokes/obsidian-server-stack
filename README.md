@@ -20,7 +20,7 @@ An Obsidian vault is a good long-term memory for AI tools: notes, plans, researc
 This stack keeps the vault on an always-on server instead. Devices go on syncing with Obsidian as usual, and any MCP client can read and write the same notes over HTTP, at any hour.
 
 <p align="center">
-  <img src="assets/installer.gif" alt="obsidian-stack installing the stack and adding a self-hosted LiveSync vault, sped up" width="720">
+  <img src="assets/installer-preview.gif" alt="Obsidian installer starting services and selecting a sync method for a demo vault" width="720">
 </p>
 
 ## Features
