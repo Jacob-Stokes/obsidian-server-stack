@@ -4,6 +4,8 @@ An Obsidian vault on a server, synced across devices and reachable over MCP.
 
 Most Obsidian MCP servers run on a personal computer, and many also need the Obsidian app open, so the vault is unreachable whenever that machine is off. This stack keeps copies of one or more vaults on an always-on server instead, each synced with other devices in its own way and all reachable by any MCP client over HTTP. It runs headless: no Obsidian app or virtual machine, just a few small containers and the notes as plain markdown files.
 
+![Choosing a sync method for a demo vault](https://raw.githubusercontent.com/Jacob-Stokes/obsidian-server-stack/main/assets/installer-preview.gif)
+
 ## Two ways to run it
 
 Both run the same containers in Docker. They differ in what manages them.
