@@ -467,6 +467,78 @@ export function createVaultApi(VAULT_PATH, expectedKey = apiKey, scope = "") {
     }
     return c.json({ query, path: dirQ, regex, case: caseSensitive, count: results.length, results });
   });
+  // ── Grep ─────────────────────────────────────────────────────────
+  // Line-oriented search shaped like ripgrep: every match comes with its line
+  // number, optional context lines around it, and files are ordered most
+  // recently modified first. The MCP applies path policy, output modes and
+  // paging; this returns every match so those stay in one place.
+  //   GET /grep?pattern=<regex>&path=<subtree>&glob=<glob>&case=true&context=2&ext=md
+  function globToRegExp(glob) {
+    let out = "";
+    for (let i = 0; i < glob.length; i++) {
+      const ch = glob[i];
+      if (ch === "*" && glob[i + 1] === "*") {
+        out += ".*";
+        i++;
+        if (glob[i + 1] === "/") i++;
+      } else if (ch === "*") out += "[^/]*";
+      else if (ch === "?") out += "[^/]";
+      else out += ch.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+    }
+    return new RegExp(`^${out}$`, "i");
+  }
+  app.get("/grep", (c) => {
+    const pattern = c.req.query("pattern");
+    if (!pattern) return c.json({ error: "pattern param required" }, 400);
+    const dirQ = (c.req.query("path") || "").replace(/^\/+|\/+$/g, "");
+    const caseSensitive = c.req.query("case") === "true";
+    const context = Math.min(Math.max(parseInt(c.req.query("context") || "0", 10) || 0, 0), 20);
+    const ext = c.req.query("ext") || "md";
+    const glob = c.req.query("glob");
+    const root = resolvePath(dirQ);
+    if (!root) return c.json({ error: "Invalid path" }, 400);
+    // Accept ripgrep/PCRE inline flags, which JavaScript rejects: (?i), (?s), (?m)
+    // anywhere become whole-pattern flags, and (?i:...) groups become plain groups.
+    let flags = caseSensitive ? "" : "i";
+    const source = pattern
+      .replace(/\(\?([ims]+)\)/g, (_, f) => { flags += f; return ""; })
+      .replace(/\(\?([ims]+):/g, (_, f) => { flags += f; return "(?:"; });
+    flags = [...new Set(flags)].join("");
+    let re;
+    try {
+      re = new RegExp(source, flags);
+    } catch (e) {
+      return c.json({ error: `Invalid regex: ${e.message}` }, 400);
+    }
+    // A glob without a slash matches the file name, as in ripgrep; with one, the vault path.
+    const globRe = glob ? globToRegExp(glob) : null;
+    const globOnName = glob ? !glob.includes("/") : false;
+    const files = walk(root, dirQ, { ext }).map((r) => r.path).filter((p) =>
+      !globRe || globRe.test(globOnName ? p.split("/").pop() : p),
+    );
+    const results = [];
+    for (const file of files) {
+      const abs = resolvePath(file);
+      if (!abs || !fs.existsSync(abs)) continue;
+      const lines = fs.readFileSync(abs, "utf-8").split("\n");
+      const hits = [];
+      for (let i = 0; i < lines.length; i++) if (re.test(lines[i])) hits.push(i);
+      if (!hits.length) continue;
+      // Merge each hit with its context into ordered, de-duplicated line entries.
+      const wanted = new Map();
+      for (const h of hits) {
+        for (let j = Math.max(0, h - context); j <= Math.min(lines.length - 1, h + context); j++) {
+          if (!wanted.has(j)) wanted.set(j, false);
+        }
+        wanted.set(h, true);
+      }
+      const out = [...wanted.entries()].sort((a, b) => a[0] - b[0])
+        .map(([i, match]) => ({ n: i + 1, text: lines[i], match }));
+      results.push({ path: file, mtime: fs.statSync(abs).mtimeMs, count: hits.length, lines: out });
+    }
+    results.sort((a, b) => b.mtime - a.mtime);
+    return c.json({ pattern, path: dirQ, scanned: files.length, results });
+  });
   // ── Daily ────────────────────────────────────────────────────────
   function dailyFolder(override) {
     return override ?? "Daily";

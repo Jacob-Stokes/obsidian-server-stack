@@ -30,6 +30,8 @@ export const GetNoteInput = z.object({
   view: z.enum(["full", "body", "frontmatter", "outline", "heading", "block"]).default("full"),
   selector: z.string().optional().describe("Heading text for view=heading or block id for view=block."),
   occurrence: z.number().int().positive().max(100).default(1).describe("Which matching heading to return."),
+  offset: z.number().int().positive().optional().describe("view=full: first line to return (1-based), e.g. a line number from obsidian_grep."),
+  limit: z.number().int().positive().max(5000).optional().describe("view=full: number of lines to return. Lines come back numbered as 'line: text'."),
 });
 export type GetNoteInput = z.infer<typeof GetNoteInput>;
 export const GET_NOTE_TOOL = {
@@ -41,7 +43,19 @@ export async function handleGetNote(ctx: ToolContext, input: GetNoteInput) {
   const note = await readNote(ctx, input.path);
   const base = { path: note.path, modified: note.modified, hash: shortHash(note.hash) };
   switch (input.view) {
-    case "full": return { ...base, content: note.content };
+    case "full": {
+      if (input.offset === undefined && input.limit === undefined) return { ...base, content: note.content };
+      const lines = note.content.split("\n");
+      const start = (input.offset ?? 1) - 1;
+      const slice = lines.slice(start, start + (input.limit ?? 200));
+      const end = start + slice.length;
+      return {
+        ...base,
+        total_lines: lines.length,
+        ...(end < lines.length ? { next_offset: end + 1 } : {}),
+        lines: slice.map((text, k) => `${start + k + 1}: ${text}`).join("\n"),
+      };
+    }
     case "body": return { ...base, body: splitFrontmatter(note.content).body };
     case "frontmatter": return { ...base, frontmatter: splitFrontmatter(note.content).data };
     case "outline": return { ...base, headings: outline(note.content) };

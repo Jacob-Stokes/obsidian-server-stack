@@ -68,7 +68,6 @@ import {
   WRITE_NOTE_TOOL,
   WriteNoteInput
 } from "./tools/notes.js";
-import { SEARCH_TOOL, SearchInput } from "./tools/search.js";
 import {
   handleStackApp,
   handleStackSetupUri,
@@ -87,6 +86,7 @@ import {
   StackVaultsInput
 } from "./tools/stack.js";
 import { handleSearchNotes, SEARCH_NOTES_TOOL, SearchNotesInput } from "./tools/search-notes.js";
+import { GREP_TOOL, GrepInput, handleGrep } from "./tools/grep.js";
 import { handleStatus, STATUS_TOOL, StatusInput } from "./tools/status.js";
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
@@ -127,6 +127,10 @@ export function obsidianTools(connections: VaultConnections): ToolRegistration[]
     {
       def: { ...LIST_NOTES_TOOL, inputSchema: withVaultId(ListNotesInput), annotations: READ_ONLY },
       handler: async (i) => handleListNotes(await connections.context(i.vault_id), i)
+    },
+    {
+      def: { ...GREP_TOOL, inputSchema: withVaultId(GrepInput), annotations: READ_ONLY },
+      handler: async (i) => handleGrep(await connections.context(i.vault_id), i)
     },
     {
       def: { ...SEARCH_NOTES_TOOL, inputSchema: withVaultId(SearchNotesInput), annotations: READ_ONLY },
@@ -266,18 +270,6 @@ export function obsidianTools(connections: VaultConnections): ToolRegistration[]
     {
       def: { ...FOLDERS_TOOL, inputSchema: withVaultId(FoldersInput), annotations: READ_ONLY },
       handler: async (i) => handleFolders(await connections.context(i.vault_id), i)
-    },
-    {
-      def: { ...SEARCH_TOOL, inputSchema: withVaultId(SearchInput), annotations: READ_ONLY },
-      handler: async (i) =>
-        handleSearchNotes(await connections.context(i.vault_id), {
-          mode: i.regex ? "regex" : "text",
-          query: i.q,
-          path: i.path,
-          case_sensitive: i.case_sensitive,
-          max_results: i.max_results,
-          max_scan: 1000
-        })
     }
   ];
 }
