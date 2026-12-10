@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { sha256, runBounded, type ToolContext } from "../lib/vault.js";
+import { sha256, shortHash, runBounded, ExpectedHash, Detail, type ToolContext } from "../lib/vault.js";
 import { handleFrontmatter } from "./metadata.js";
 import {
   handleAppendNote,
@@ -9,7 +9,7 @@ import {
 } from "./notes.js";
 
 const Path = z.string().min(1);
-const Hash = z.string().regex(/^[a-f0-9]{64}$/).optional();
+const Hash = ExpectedHash;
 
 export const BulkInput = z.discriminatedUnion("action", [
   z.object({
@@ -22,18 +22,21 @@ export const BulkInput = z.discriminatedUnion("action", [
     files: z.array(z.object({ path: Path, content: z.string(), expected_hash: Hash })).min(1).max(50),
     mode: z.enum(["create", "overwrite", "upsert"]).default("create"),
     dry_run: z.boolean().default(false),
+    detail: Detail,
   }),
   z.object({
     action: z.literal("append"),
     entries: z.array(z.object({ path: Path, content: z.string().min(1), heading: z.string().optional(), expected_hash: Hash })).min(1).max(50),
     create_if_missing: z.boolean().default(false),
     dry_run: z.boolean().default(false),
+    detail: Detail,
   }),
   z.object({
     action: z.literal("move"),
     moves: z.array(z.object({ from: Path, to: Path, expected_hash: Hash })).min(1).max(50),
     overwrite: z.boolean().default(false),
     dry_run: z.boolean().default(false),
+    detail: Detail,
   }),
   z.object({
     action: z.literal("delete"),
@@ -41,11 +44,13 @@ export const BulkInput = z.discriminatedUnion("action", [
     mode: z.enum(["trash", "permanent"]).default("trash"),
     confirm_permanent: z.boolean().default(false),
     dry_run: z.boolean().default(false),
+    detail: Detail,
   }),
   z.object({
     action: z.literal("frontmatter"),
     patches: z.array(z.object({ path: Path, fields: z.record(z.unknown()), expected_hash: Hash })).min(1).max(50),
     dry_run: z.boolean().default(false),
+    detail: Detail,
   }),
 ]);
 export type BulkInput = z.infer<typeof BulkInput>;
@@ -66,7 +71,7 @@ export async function handleBulk(ctx: ToolContext, input: BulkInput) {
       count: paths.length,
       results: (Array.isArray(result?.results) ? result.results : []).map((item: any) => ({
         ...item,
-        hash: typeof item.content === "string" ? sha256(item.content) : undefined,
+        hash: typeof item.content === "string" ? shortHash(sha256(item.content)) : undefined,
       })),
     };
   }
@@ -82,6 +87,7 @@ export async function handleBulk(ctx: ToolContext, input: BulkInput) {
         mode: input.mode,
         expected_hash: file.expected_hash,
         dry_run: input.dry_run,
+        detail: input.detail,
       });
       break;
     case "append":
@@ -93,6 +99,7 @@ export async function handleBulk(ctx: ToolContext, input: BulkInput) {
         create_if_missing: input.create_if_missing,
         expected_hash: entry.expected_hash,
         dry_run: input.dry_run,
+        detail: input.detail,
       });
       break;
     case "move":
@@ -103,6 +110,7 @@ export async function handleBulk(ctx: ToolContext, input: BulkInput) {
         overwrite: input.overwrite,
         expected_hash: move.expected_hash,
         dry_run: input.dry_run,
+        detail: input.detail,
       });
       break;
     case "delete":
@@ -115,6 +123,7 @@ export async function handleBulk(ctx: ToolContext, input: BulkInput) {
         mode: input.mode,
         confirm_path: input.mode === "permanent" ? notePath : undefined,
         dry_run: input.dry_run,
+        detail: input.detail,
       });
       break;
     case "frontmatter":
@@ -125,10 +134,18 @@ export async function handleBulk(ctx: ToolContext, input: BulkInput) {
         fields: patch.fields,
         expected_hash: patch.expected_hash,
         dry_run: input.dry_run,
+        detail: input.detail,
       });
       break;
   }
   const results = await runBounded(items, 4, operation);
+  if (input.detail !== "full" && !input.dry_run) {
+    const errors = results.filter((result) => !result.ok).map((result) => {
+      const item = result.item as any;
+      return { path: typeof item === "string" ? item : item?.path ?? item?.from, error: result.error };
+    });
+    return { action: input.action, ok: results.length - errors.length, failed: errors.length, ...(errors.length ? { errors } : {}) };
+  }
   return {
     action: input.action,
     total: results.length,

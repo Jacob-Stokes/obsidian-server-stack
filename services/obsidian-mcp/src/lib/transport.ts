@@ -232,7 +232,7 @@ export async function startMcp(opts: StartMcpOptions): Promise<void> {
         if (result && typeof result === "object" && Array.isArray((result as any).content)) {
           return result as any;
         }
-        return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+        return { content: [{ type: "text", text: JSON.stringify(result) }] };
       } catch (e: any) {
         const custom = onBackendError?.(e);
         if (custom) return { isError: true, content: [{ type: "text", text: custom }] };

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { z } from "zod";
 import path from "node:path";
 import type { ObsidianClient } from "../obsidian-client.js";
 import { encodeVaultPath, ObsidianError } from "../obsidian-client.js";
@@ -149,6 +150,22 @@ export function sha256(content: string | Buffer): string {
   return createHash("sha256").update(content).digest("hex");
 }
 
+/** Hashes are shown as their first 12 hex characters; expected_hash accepts any prefix of 12 or more. */
+export const SHORT_HASH = 12;
+export function shortHash(hash: string): string;
+export function shortHash(hash: string | null | undefined): string | null | undefined;
+export function shortHash(hash: string | null | undefined) {
+  return typeof hash === "string" ? hash.slice(0, SHORT_HASH) : hash;
+}
+
+export const ExpectedHash = z.string().regex(/^[a-f0-9]{12,64}$/).optional()
+  .describe("Hash from a prior read or write. The write fails if the note changed since.");
+
+/** Mutations reply compactly unless the caller asks for detail="full". */
+export const Detail = z.enum(["compact", "full"]).optional()
+  .describe('"full" returns the long reply: full before/after hashes, sizes and per-note results.');
+export type Detail = z.infer<typeof Detail>;
+
 export async function readNote(ctx: ToolContext, rawPath: string): Promise<NoteSnapshot> {
   const notePath = assertMarkdownPath(ctx.policy.assertRead(rawPath));
   const result = await ctx.client.get(`/api/files/${encodeVaultPath(notePath)}`);
@@ -174,9 +191,9 @@ export async function readNoteIfExists(ctx: ToolContext, rawPath: string): Promi
 
 export function assertExpectedHash(snapshot: NoteSnapshot | null, expectedHash?: string) {
   if (!expectedHash) return;
-  if (!snapshot || snapshot.hash !== expectedHash) {
+  if (!snapshot || !snapshot.hash.startsWith(expectedHash.toLowerCase())) {
     throw new Error(
-      `note changed since it was read (expected ${expectedHash}, current ${snapshot?.hash ?? "missing"}); read it again before writing`
+      `note changed since it was read (expected ${expectedHash}, current ${shortHash(snapshot?.hash) ?? "missing"}); read it again before writing`
     );
   }
 }
@@ -190,6 +207,7 @@ export async function writeNoteContent(
     expectedHash?: string;
     dryRun?: boolean;
     existing?: NoteSnapshot | null;
+    detail?: Detail;
   } = {}
 ) {
   const notePath = assertMarkdownPath(ctx.policy.assertWrite(rawPath));
@@ -212,6 +230,14 @@ export async function writeNoteContent(
   }
 
   const result = await ctx.client.put(`/api/files/${encodeVaultPath(notePath)}`, { content });
+  if (options.detail !== "full") {
+    return {
+      path: notePath,
+      hash: shortHash(afterHash),
+      ...(existing ? {} : { created: true }),
+      ...(beforeHash === afterHash ? { unchanged: true } : {}),
+    };
+  }
   return {
     path: notePath,
     created: !existing,
