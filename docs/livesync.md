@@ -19,7 +19,19 @@ If a device rebuilds the remote database, the server worker gets locked out. Run
 
 A plugin update on a device can change the database format. If the server worker is still on an older release, it may stop reading that vault. The stack builds the worker from LiveSync's release source so it can follow the plugin even when upstream container images lag behind.
 
-Renovate updates the worker and Setup URI generator together. Before each update, [the sync test](https://github.com/Jacob-Stokes/obsidian-server-stack/blob/main/.github/scripts/test-livesync.sh) pairs a device, syncs notes in both directions and recovers a locked vault. Once the update is merged, run `obsidian-stack update` to install it.
+The server runs one LiveSync release, chosen when the first LiveSync vault is added:
+
+| Choice | Release | On `obsidian-stack update` |
+|---|---|---|
+| **Tested** (default) | The release that passed [the sync test](https://github.com/Jacob-Stokes/obsidian-server-stack/blob/main/.github/scripts/test-livesync.sh): a device pairs, notes sync in both directions and a locked vault recovers | Moves to the next release that passes it |
+| **Newest stable** | The newest LiveSync release, without betas | Looks up the newest release again |
+| **A specific version** | The release entered, e.g. one matching devices' plugin exactly | Stays on it |
+
+The server's release must be the same as devices' plugin or newer; an older one may not read the vault. The client and the Setup URI generator always come from the same release. Releases without the headless client or the generator are refused.
+
+`obsidian-stack livesync version` shows the current choice, the tested release and the newest one. `obsidian-stack livesync version tested|latest|X.Y.Z` changes it: the client is rebuilt and each self-hosted vault's worker is set up again from its own Setup URI. Scripted installs take `--livesync-version`.
+
+Renovate proposes each new LiveSync release as a pull request, where the sync test runs; merging it moves the tested release.
 
 ## Phones and HTTPS
 

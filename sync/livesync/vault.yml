@@ -1,14 +1,14 @@
 ## One vault's LiveSync services, for vaults.compose.yml (written by
 ## obsidian-stack: @ID@ is the vault id, @P@ the install's prefix, @STACK_ID@
-## its id). The client is built from the LiveSync release's own source, the
-## same release the Setup URI generator in obsidian-stack comes from; Renovate
-## moves both together. Settings and keys in state/@ID@/sync.env; the client's
+## its id, @LIVESYNC@ the LiveSync release the install runs). The client is
+## built from that release's own source, the same release the Setup URI
+## generator in obsidian-stack comes from. Settings and keys in state/@ID@/sync.env; the client's
 ## local database in state/@ID@/livesync-db.
   @ID@-sync-init:
     build:
-      context: https://github.com/vrtmrz/obsidian-livesync.git#1.0.54
+      context: https://github.com/vrtmrz/obsidian-livesync.git#@LIVESYNC@
       dockerfile: src/apps/cli/Dockerfile
-    image: @P@obsidian-livesync-client:1.0.54
+    image: @P@obsidian-livesync-client:@LIVESYNC@
     container_name: @P@obsidian-@ID@-livesync-init
     labels:
       obsidian-server-stack.id: "@STACK_ID@"
@@ -21,7 +21,7 @@
       - ./state/@ID@/livesync-db:/data
     network_mode: none
   @ID@-sync:
-    image: @P@obsidian-livesync-client:1.0.54
+    image: @P@obsidian-livesync-client:@LIVESYNC@
     container_name: @P@obsidian-@ID@-livesync
     labels:
       obsidian-server-stack.id: "@STACK_ID@"

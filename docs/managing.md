@@ -12,6 +12,7 @@
 | `obsidian-stack resync <id>` | Self-hosted LiveSync: fetch the vault again, after a device rebuilt it |
 | `obsidian-stack address` | How devices reach CouchDB (self-hosted LiveSync): this machine's Tailscale, a tunnel, a proxy, a domain… Checks what's already on the machine first |
 | `obsidian-stack setup-uri <id> [--url]` | Setup URI for a self-hosted LiveSync vault's devices; `--url` changes the address they connect to |
+| `obsidian-stack livesync version [tested\|latest\|X.Y.Z]` | The LiveSync release the server runs; with a value, changes it ([Versions](livesync.md#versions)) |
 | `obsidian-stack logs <id\|api\|mcp\|couchdb> [-f]` | Logs for a vault's sync or a core container |
 | `obsidian-stack restart <id\|api\|mcp\|couchdb\|all>` | Restart one part, or everything |
 | `obsidian-stack update` | `git pull`, rebuild, and restart everything on the new version |

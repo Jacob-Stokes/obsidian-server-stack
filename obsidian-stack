@@ -283,6 +283,8 @@ Usage: obsidian-stack [--dir PATH] [command]
   setup-uri [ID] [--url]
                       Setup URI for a self-hosted LiveSync vault's devices
                       (--url: change the address devices connect to)
+  livesync version [tested|latest|X.Y.Z]
+                      the LiveSync release this server runs (no value: show it)
   logs TARGET [-f]    logs for a vault id, app:ID, or api | mcp | couchdb
   restart TARGET      restart a vault's sync, app:ID, api | mcp | couchdb, or all
   app [status]        optional Obsidian app add-on, per vault:
@@ -309,6 +311,7 @@ these options answer specific ones:
   --device-url URL  --git-repo URL  --official-vault NAME  --reuse-login yes|no
   --app yes|no  --app-port N  --plugins yes|no (restricted mode off)
   --settings-sync yes|no  --plugin-changes yes|no
+  --livesync-version tested|latest|X.Y.Z (default tested)
 Secrets come from the environment, never options: OBSIDIAN_VAULT_PASSWORD,
 LIVESYNC_SETUP_URI, LIVESYNC_SETUP_PASSPHRASE.
 --json: machine-readable output from status, vaults and setup-uri.
@@ -486,7 +489,7 @@ dc() {
 # render TEMPLATE ID [PORT] — a template's services for one vault
 render() {
   sed -e '/^##/d' -e "s/@ID@/$2/g" -e "s/@P@/$P/g" -e "s/@STACK_ID@/$STACK_ID/g" \
-    -e "s|@ROOT@|$ROOT|g" -e "s/@PORT@/${3:-}/g" "$1"
+    -e "s|@ROOT@|$ROOT|g" -e "s/@PORT@/${3:-}/g" -e "s/@LIVESYNC@/$(livesync_version)/g" "$1"
 }
 
 vault_template() {
@@ -498,7 +501,7 @@ vault_template() {
 }
 
 # The image a template's services use (with this install's prefix)
-template_image() { awk '/^ *image:/ {print $2; exit}' "$1" | sed "s/@P@/$P/g"; }
+template_image() { awk '/^ *image:/ {print $2; exit}' "$1" | sed -e "s/@P@/$P/g" -e "s/@LIVESYNC@/$(livesync_version)/g"; }
 
 write_compose() {
   local list apps id src name tpl services="" livesync="" couch="" tmp
@@ -680,13 +683,131 @@ setup_none() {
 # devices use. The encryption passphrase and the id recovery code are kept in
 # state/<id>/sync.env, so device URIs can be made again at any time.
 
-# The LiveSync release the Setup URI generator comes from: the same one the
-# client in sync/livesync/vault.yml is built from, so the settings
-# it hands out are ones the client supports. Renovate moves both together.
+# The tested LiveSync release: the one the end-to-end test (the livesync
+# workflow) has passed, and the default. GEN_URL is its Setup URI generator,
+# at that release's commit. Renovate moves both together.
 # renovate: datasource=github-tags depName=vrtmrz/obsidian-livesync
 LIVESYNC_VERSION=1.0.54
 GEN_URL=https://raw.githubusercontent.com/vrtmrz/obsidian-livesync/4a7ada47524669bb6b98979bd9a1c671916ecab9/utils/flyio/generate_setupuri.ts
 GEN_IMAGE=denoland/deno:2.4.5
+
+# Which LiveSync release this install runs, chosen once (LIVESYNC_RELEASE in
+# .env) when the first LiveSync vault is added, or later with
+# `obsidian-stack livesync version`:
+#   tested  LIVESYNC_VERSION above, which has passed the end-to-end sync
+#           test (the default); updates move to the next tested release
+#   latest  the newest stable release, looked up again on each update
+#   X.Y.Z   that release, kept until changed
+# The client and the Setup URI generator always come from the same release.
+LIVESYNC_REPO=vrtmrz/obsidian-livesync
+livesync_version() {
+  case "${LIVESYNC_RELEASE:-tested}" in
+    tested) echo "$LIVESYNC_VERSION" ;;
+    latest) echo "${LIVESYNC_LATEST:-$LIVESYNC_VERSION}" ;;
+    *) echo "$LIVESYNC_RELEASE" ;;
+  esac
+}
+livesync_gen_url() {
+  local v; v="$(livesync_version)"
+  if [ "$v" = "$LIVESYNC_VERSION" ]; then echo "$GEN_URL"
+  else echo "https://raw.githubusercontent.com/$LIVESYNC_REPO/$v/utils/flyio/generate_setupuri.ts"; fi
+}
+# The newest stable release (X.Y.Z tags only, no betas); empty if GitHub
+# can't be reached.
+livesync_newest() {
+  git ls-remote --tags --refs "https://github.com/$LIVESYNC_REPO.git" </dev/null 2>/dev/null \
+    | sed 's|.*refs/tags/||' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1
+}
+# livesync_usable X.Y.Z — that release exists and has both the headless
+# client and the Setup URI generator (older releases have neither).
+livesync_usable() {
+  local raw="https://raw.githubusercontent.com/$LIVESYNC_REPO/$1"
+  [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] \
+    && curl -fsIL -o /dev/null "$raw/src/apps/cli/Dockerfile" \
+    && curl -fsIL -o /dev/null "$raw/utils/flyio/generate_setupuri.ts"
+}
+# set_livesync_release tested|latest|X.Y.Z — checks it, then saves it in .env
+# (the previous choice is kept for undo_livesync_release)
+set_livesync_release() {
+  local choice="${1,,}" v
+  LIVESYNC_PREVIOUS="${LIVESYNC_RELEASE:-}" LIVESYNC_PREVIOUS_LATEST="${LIVESYNC_LATEST:-}"
+  choice="${choice#v}"
+  case "$choice" in
+    ""|tested) choice=tested; v="$LIVESYNC_VERSION" ;;
+    latest|newest)
+      choice=latest; v="$(livesync_newest)"
+      [ -n "$v" ] || die "couldn't look up LiveSync's releases on GitHub" ;;
+    *) v="$choice" ;;
+  esac
+  if [ "$v" != "$LIVESYNC_VERSION" ] && ! livesync_usable "$v"; then
+    die "LiveSync $v isn't a release with the headless client and Setup URI generator (releases: https://github.com/$LIVESYNC_REPO/tags)"
+  fi
+  set_env .env LIVESYNC_RELEASE "$choice" force; LIVESYNC_RELEASE="$choice"
+  if [ "$choice" = latest ]; then set_env .env LIVESYNC_LATEST "$v" force; LIVESYNC_LATEST="$v"; fi
+}
+# Puts the choice from before set_livesync_release back (empty: ask again
+# with the next LiveSync vault).
+undo_livesync_release() {
+  set_env .env LIVESYNC_RELEASE "${LIVESYNC_PREVIOUS:-}" force; LIVESYNC_RELEASE="${LIVESYNC_PREVIOUS:-}"
+  set_env .env LIVESYNC_LATEST "${LIVESYNC_PREVIOUS_LATEST:-}" force; LIVESYNC_LATEST="${LIVESYNC_PREVIOUS_LATEST:-}"
+}
+
+# With "latest", move to a newer release if there is one (on install/update).
+refresh_livesync_latest() {
+  [ "${LIVESYNC_RELEASE:-}" = latest ] || return 0
+  local v; v="$(livesync_newest)"
+  [ -n "$v" ] && [ "$v" != "${LIVESYNC_LATEST:-}" ] || return 0
+  if livesync_usable "$v"; then
+    set_env .env LIVESYNC_LATEST "$v" force; LIVESYNC_LATEST="$v"
+    info "LiveSync: moving to the newest release, $v"
+  else
+    warn "LiveSync $v lacks the headless client or Setup URI generator; staying on ${LIVESYNC_LATEST:-$LIVESYNC_VERSION}"
+  fi
+}
+
+# Asked once per install, before its first LiveSync vault.
+choose_livesync_version() {
+  [ -z "${LIVESYNC_RELEASE:-}" ] || return 0
+  if [ -n "${PRESET[livesync-version]:-}" ]; then
+    set_livesync_release "${PRESET[livesync-version]}"
+    ok "LiveSync release: ${LIVESYNC_RELEASE} ($(livesync_version))"
+    return 0
+  fi
+  if [ -n "$NONINTERACTIVE" ]; then set_livesync_release tested; return 0; fi
+  local g="$C_OK+$C_0" m="$C_WARN−$C_0" newest choice v newest_label
+  newest="$(livesync_newest)"
+  if [ -z "$newest" ]; then newest_label="couldn't be looked up just now"
+  elif [ "$newest" = "$LIVESYNC_VERSION" ]; then newest_label="$newest, the same as the tested release"
+  else newest_label="$newest"; fi
+  echo
+  info "Which LiveSync release should this server run? It must be the same"
+  info "release as your devices' plugin, or a newer one."
+  cat <<MENU
+
+  ${C_ACC}1${C_0}  ${C_B}Tested${C_0} ${C_DIM}($LIVESYNC_VERSION)${C_0}
+       $g Passed this stack's end-to-end sync test
+       $g Updates move to the next release that passes it
+
+  ${C_ACC}2${C_0}  ${C_B}Newest stable${C_0} ${C_DIM}($newest_label)${C_0}
+       $g Looked up again on each update, like devices' plugin
+       $m Not tested with this stack until a tested release catches up
+
+  ${C_ACC}3${C_0}  ${C_B}A specific version${C_0}
+       $g Matches devices' plugin exactly, kept until changed
+       $m Older than devices' plugin can't read the vault
+
+MENU
+  ask "Choice [1]: " choice
+  case "${choice:-1}" in
+    1|tested) set_livesync_release tested ;;
+    2|latest|newest) set_livesync_release latest ;;
+    3) ask "Version (e.g. $LIVESYNC_VERSION): " v
+       [ -n "$v" ] || die "no version entered"
+       set_livesync_release "$v" ;;
+    *) set_livesync_release "$choice" ;;
+  esac
+  ok "LiveSync release: ${LIVESYNC_RELEASE} ($(livesync_version))"
+}
 
 # gen_uri ID HOSTNAME — runs the generator; sets URI, URI_PASS and RECOVERY
 gen_uri() {
@@ -700,7 +821,7 @@ gen_uri() {
       -e hostname="$host" -e username="$(couchdb_env COUCHDB_USER)" \
       -e password="$(couchdb_env COUCHDB_PASSWORD)" -e database="$id" \
       -e passphrase="${VAULT_ENCRYPT_PASSPHRASE:?no VAULT_ENCRYPT_PASSPHRASE in $f}" -e id_recovery_code="${LIVESYNC_ID_RECOVERY_CODE:-}" \
-      -e uri_mode=persistent "$GEN_IMAGE" run -A "$GEN_URL" </dev/null 2>&1 ) )" \
+      -e uri_mode=persistent "$GEN_IMAGE" run -A "$(livesync_gen_url)" </dev/null 2>&1 ) )" \
     || { echo "$out" | tail -5 >&2; die "the Setup URI generator failed"; }
   URI="$(echo "$out" | grep -m1 '^obsidian://setuplivesync?settings=')"
   URI_PASS="$(echo "$out" | sed -n 's/^Your passphrase for the Setup URI is: //p')"
@@ -716,7 +837,16 @@ livesync_client() {
   local id="$1" src="$2" img; img="$(livesync_image)"
   docker image inspect "$img" >/dev/null 2>&1 && return 0
   step "Building the LiveSync client ${C_DIM}(${img##*:}, from its source; about a minute)${C_0}" \
-    dc --progress plain build "$id-sync-init" || die "couldn't build the LiveSync client"
+    dc --progress plain build "$id-sync-init" && return 0
+  # Some releases have the client's source but don't build (found by
+  # testing 0.25.83): go back to the previous choice rather than leave the
+  # install on a release that can't run.
+  if [ -n "${LIVESYNC_PREVIOUS+set}" ] && [ "${LIVESYNC_PREVIOUS:-}" != "${LIVESYNC_RELEASE:-}" ]; then
+    undo_livesync_release
+    write_compose
+    die "couldn't build the LiveSync client at ${img##*:}; back on ${LIVESYNC_RELEASE:-no release chosen yet}. Pick another: $ME livesync version"
+  fi
+  die "couldn't build the LiveSync client"
 }
 
 worker_configured() {
@@ -978,6 +1108,7 @@ EOF
 
 setup_livesync() {
   local id="$1" f="state/$1/sync.env"
+  choose_livesync_version
   ensure_couchdb
   create_db "$id"
   livesync_client "$id" livesync
@@ -1015,6 +1146,7 @@ cmd_setup_uri() {
 
 setup_livesync_existing() {
   local id="$1" uri pass
+  choose_livesync_version
   ensure_livesync_network
   # </dev/null: `docker compose run` otherwise reads stdin and swallows
   # whatever the user types next (found by testing with piped input).
@@ -1303,8 +1435,29 @@ remove_vault() {
   info "Its notes are still in vaults/$id/ and its settings in state/$id/; delete them once sure."
 }
 
+# start_livesync_vault ID SOURCE — builds the client if needed and starts the
+# vault's worker
+start_livesync_vault() {
+  local id="$1" src="$2"
+  case "$src" in
+    livesync) ensure_couchdb; livesync_client "$id" "$src"
+      # A different client version may not load the old one's settings
+      # (found by testing), so start the worker fresh from the vault's own
+      # Setup URI; it then compares the folder with CouchDB as usual.
+      if worker_configured "$id" && [ "$(grep '^LIVESYNC_CLIENT=' "state/$id/sync.env" | cut -d= -f2- | tr -d '"')" != "$(livesync_image)" ]; then
+        sync_rm "$id" fresh
+        info "'$id': new LiveSync client ($(livesync_image | sed 's/.*://')), setting its worker up again"
+      fi
+      worker_configured "$id" || import_server_uri "$id"
+      step "Sync for '$id' ${C_DIM}($(source_label "$src"))${C_0}" dc --progress plain up -d "$id-sync" ;;
+    livesync-existing) ensure_livesync_network; livesync_client "$id" "$src"
+      step "Sync for '$id' ${C_DIM}($(source_label "$src"))${C_0}" dc --progress plain up -d "$id-sync" ;;
+  esac
+}
+
 ensure_all_up() {
   local id src name
+  refresh_livesync_latest
   write_compose
   while IFS=$'\t' read -r id src name; do
     [ -n "$id" ] && [ -n "$(sync_dir "$src")" ] || continue
@@ -1314,18 +1467,7 @@ ensure_all_up() {
     fi
     set_env "state/$id/sync.env" STACK_ID "$STACK_ID"
     case "$src" in
-      livesync) ensure_couchdb; livesync_client "$id" "$src"
-        # A different client version may not load the old one's settings
-        # (found by testing), so start the worker fresh from the vault's own
-        # Setup URI; it then compares the folder with CouchDB as usual.
-        if worker_configured "$id" && [ "$(grep '^LIVESYNC_CLIENT=' "state/$id/sync.env" | cut -d= -f2- | tr -d '"')" != "$(livesync_image)" ]; then
-          sync_rm "$id" fresh
-          info "'$id': new LiveSync client ($(livesync_image | sed 's/.*://')), setting its worker up again"
-        fi
-        worker_configured "$id" || import_server_uri "$id"
-        step "Sync for '$id' ${C_DIM}($(source_label "$src"))${C_0}" dc --progress plain up -d "$id-sync" ;;
-      livesync-existing) ensure_livesync_network; livesync_client "$id" "$src"
-        step "Sync for '$id' ${C_DIM}($(source_label "$src"))${C_0}" dc --progress plain up -d "$id-sync" ;;
+      livesync|livesync-existing) start_livesync_vault "$id" "$src" ;;
       *) step "Sync for '$id' ${C_DIM}($(source_label "$src"))${C_0}" dc --progress plain up -d --build "$id-sync" ;;
     esac || warn "Sync for '$id' didn't start; see above"
   done <<< "$(reg list)"
@@ -2137,6 +2279,50 @@ cmd_menu() {
   echo
 }
 
+# --- LiveSync release ----------------------------------------------------------
+
+cmd_livesync() {
+  require_installed
+  local sub="${1:-version}" want="${2:-}" old new newest ids="" id src name ans
+  [ "$sub" = version ] || die "usage: $ME livesync version [tested|latest|X.Y.Z]"
+  if [ -z "$want" ]; then
+    newest="$(livesync_newest)"
+    printf '  %-10s %s (%s)\n' "Release" "${LIVESYNC_RELEASE:-tested}" "$(livesync_version)"
+    printf '  %-10s %s\n' "Tested" "$LIVESYNC_VERSION"
+    [ -n "$newest" ] || newest="not found (GitHub unreachable)"
+    printf '  %-10s %s\n' "Newest" "$newest"
+    info "Change it: $ME livesync version tested|latest|X.Y.Z"
+    return 0
+  fi
+  old="$(livesync_version)"
+  while IFS=$'\t' read -r id src name; do
+    case "$src" in livesync|livesync-existing) ids+="$id " ;; esac
+  done <<< "$(reg list)"
+  say "LiveSync release"
+  set_livesync_release "$want"
+  new="$(livesync_version)"
+  ok "LiveSync release: $LIVESYNC_RELEASE ($new)"
+  [ "$new" != "$old" ] || { info "Same release as before; nothing to rebuild."; return 0; }
+  [ -n "$ids" ] || { info "No LiveSync vaults yet; the next one uses $new."; return 0; }
+  if [ "$(printf '%s\n%s\n' "$old" "$new" | sort -V | head -1)" = "$new" ]; then
+    warn "$new is older than $old. If devices' plugin already wrote the vault in a newer format, this server can't read it."
+  fi
+  para <<TEXT
+Rebuilds the LiveSync client at $new and sets each self-hosted vault's
+worker up again from its own Setup URI (${ids% }). Vaults joined to an
+existing LiveSync server keep their settings; if one doesn't start, add it
+again.
+TEXT
+  echo
+  ask "Go ahead? [y/N] " ans confirm
+  case "$ans" in
+    [yY]*) ;;
+    *) undo_livesync_release; info "Nothing changed."; return 0 ;;
+  esac
+  write_compose
+  for id in $ids; do start_livesync_vault "$id" "$(vault_src "$id")"; done
+}
+
 # --- dispatch ----------------------------------------------------------------
 
 # parse_opts ARGS... — options that answer questions become PRESET entries;
@@ -2149,7 +2335,7 @@ parse_opts() {
     case "$1" in
       --yes|-y) NONINTERACTIVE=1; PRESET[confirm]=y ;;
       --json) JSON=1 ;;
-      --name|--prefix|--source|--device-url|--app|--app-port|--plugins|--settings-sync|--plugin-changes|--git-repo|--official-vault|--reuse-login|--tail|--https|--domain|--acme-email|--ts-hostname|--tailscale-serve)
+      --name|--prefix|--source|--device-url|--app|--app-port|--plugins|--settings-sync|--plugin-changes|--git-repo|--official-vault|--reuse-login|--tail|--https|--livesync-version|--domain|--acme-email|--ts-hostname|--tailscale-serve)
         [ $# -ge 2 ] || die "$1 needs a value"
         key="${1#--}"; val="$2"
         case "$key" in
@@ -2192,6 +2378,7 @@ case "$cmd" in
   uninstall) cmd_uninstall "$@" ;;
   endpoint) cmd_endpoint "$@" ;;
   setup-uri) cmd_setup_uri "$@" ;;
+  livesync) cmd_livesync "$@" ;;
   address) cmd_address ;;
   licenses|licences|license|licence|notices) cmd_licenses "$@" ;;
   app) cmd_app "$@" ;;
