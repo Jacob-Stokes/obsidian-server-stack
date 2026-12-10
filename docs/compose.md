@@ -1,6 +1,18 @@
 # Docker Compose (without the installer)
 
-The stack's services are ordinary compose services, and Docker Compose can build them straight from this repository, so a deployment can be a single hand-written compose file and its `.env`: nothing generated, nothing installed on the host. This suits servers where everything is kept as compose files. The [installer](installer.md) produces compose files too (one project, readable with `docker compose`), and writes each vault's services itself; this page is for writing them by hand instead.
+Docker Compose builds the services from this repository. You manage the vaults in a Compose file and keep credentials in a separate `.env` file.
+
+## Running on macOS
+
+On an Apple silicon Mac, start Docker Desktop and follow the Compose instructions below. We tested the v0.2.0 images on a MacBook Pro running macOS 27.2.1 with Compose 5.5.1. Docker built the API, MCP server and Official Sync client as `linux/arm64` images.
+
+| What we tried | What happened |
+|---|---|
+| Read and write over MCP | An authenticated MCP client created a note in a disposable vault and read its contents back. |
+| Git sync | We added the Git worker to the example and pointed it at a temporary local repository. The note written through MCP reached the repository. We then pushed a second note from a separate clone and read it through MCP. |
+| Official Obsidian Sync | The headless client launched. We stopped at the sign-in requirement, so syncing with an Obsidian account is still unverified on macOS. |
+
+The test covered manual Compose on Apple silicon. Intel Macs, the native installer, Self-hosted LiveSync and the optional app and manager were outside its scope.
 
 ## Quick start
 
