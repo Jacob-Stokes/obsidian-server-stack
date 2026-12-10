@@ -4,6 +4,7 @@
   "extends": [
     "config:recommended"
   ],
+  "dependencyDashboard": false,
   "enabledManagers": [
     "docker-compose",
     "custom.regex",
