@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { extractLinks, resolveLinkTarget } from "../lib/markdown.js";
-import { listMarkdownPaths, readNote, type ToolContext } from "../lib/vault.js";
+import { shortHash, listMarkdownPaths, readNote, type ToolContext } from "../lib/vault.js";
 
 export const LinksInput = z.object({
   path: z.string().min(1).describe("Vault-relative note path ending in .md."),
@@ -37,7 +37,7 @@ export async function handleLinks(ctx: ToolContext, input: LinksInput) {
 
   return {
     path: source.path,
-    hash: source.hash,
+    hash: shortHash(source.hash),
     scanTruncated: listed.truncated,
     outgoing: outgoing.filter((link) => input.include_unresolved || link.resolvedPath),
     backlinks,

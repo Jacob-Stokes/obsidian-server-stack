@@ -16,12 +16,14 @@ import {
   readNote,
   readNoteIfExists,
   sha256,
+  shortHash,
   writeNoteContent,
+  ExpectedHash,
+  Detail,
   type ToolContext,
 } from "../lib/vault.js";
 
 const NotePath = z.string().min(1).describe("Vault-relative Markdown path ending in .md.");
-const ExpectedHash = z.string().regex(/^[a-f0-9]{64}$/).optional().describe("Optional SHA-256 returned by a prior read; prevents overwriting a changed note.");
 
 export const GetNoteInput = z.object({
   path: NotePath,
@@ -37,7 +39,7 @@ export const GET_NOTE_TOOL = {
 };
 export async function handleGetNote(ctx: ToolContext, input: GetNoteInput) {
   const note = await readNote(ctx, input.path);
-  const base = { path: note.path, size: note.size, modified: note.modified, hash: note.hash };
+  const base = { path: note.path, modified: note.modified, hash: shortHash(note.hash) };
   switch (input.view) {
     case "full": return { ...base, content: note.content };
     case "body": return { ...base, body: splitFrontmatter(note.content).body };
@@ -83,7 +85,7 @@ export async function handleListNotes(ctx: ToolContext, input: ListNotesInput) {
     path: item.path,
     size: item.size,
     modified: item.modified,
-    hash: typeof item.content === "string" ? sha256(item.content) : undefined,
+    hash: typeof item.content === "string" ? shortHash(sha256(item.content)) : undefined,
     error: item.error,
   }));
   return { path: input.path, total: listed.total, truncated: listed.truncated, notes };
@@ -95,6 +97,7 @@ export const WriteNoteInput = z.object({
   mode: z.enum(["create", "overwrite", "upsert"]).default("create"),
   expected_hash: ExpectedHash,
   dry_run: z.boolean().default(false),
+  detail: Detail,
 });
 export type WriteNoteInput = z.infer<typeof WriteNoteInput>;
 export const WRITE_NOTE_TOOL = {
@@ -111,6 +114,7 @@ export async function handleWriteNote(ctx: ToolContext, input: WriteNoteInput) {
     expectedHash: input.expected_hash,
     dryRun: input.dry_run,
     existing,
+    detail: input.detail,
   });
 }
 
@@ -121,6 +125,7 @@ export const AppendNoteInput = z.object({
   create_if_missing: z.boolean().default(false),
   expected_hash: ExpectedHash,
   dry_run: z.boolean().default(false),
+  detail: Detail,
 });
 export type AppendNoteInput = z.infer<typeof AppendNoteInput>;
 export const APPEND_NOTE_TOOL = {
@@ -142,6 +147,7 @@ export async function handleAppendNote(ctx: ToolContext, input: AppendNoteInput)
     expectedHash: input.expected_hash,
     dryRun: input.dry_run,
     existing,
+    detail: input.detail,
   });
 }
 
@@ -154,6 +160,7 @@ export const PatchNoteInput = z.object({
   occurrence: z.number().int().positive().max(100).default(1),
   expected_hash: ExpectedHash,
   dry_run: z.boolean().default(false),
+  detail: Detail,
 });
 export type PatchNoteInput = z.infer<typeof PatchNoteInput>;
 export const PATCH_NOTE_TOOL = {
@@ -178,6 +185,7 @@ export async function handlePatchNote(ctx: ToolContext, input: PatchNoteInput) {
     expectedHash: input.expected_hash,
     dryRun: input.dry_run,
     existing,
+    detail: input.detail,
   });
 }
 
@@ -191,6 +199,7 @@ export const ReplaceNoteInput = z.object({
   max_replacements: z.number().int().positive().max(10000).default(1000),
   expected_hash: ExpectedHash,
   dry_run: z.boolean().default(false),
+  detail: Detail,
 });
 export type ReplaceNoteInput = z.infer<typeof ReplaceNoteInput>;
 export const REPLACE_NOTE_TOOL = {
@@ -212,6 +221,7 @@ export async function handleReplaceNote(ctx: ToolContext, input: ReplaceNoteInpu
     expectedHash: input.expected_hash,
     dryRun: input.dry_run,
     existing,
+    detail: input.detail,
   });
   return { replacements: replaced.replacements, ...result };
 }
@@ -222,6 +232,7 @@ export const MoveNoteInput = z.object({
   overwrite: z.boolean().default(false),
   expected_hash: ExpectedHash,
   dry_run: z.boolean().default(false),
+  detail: Detail,
 });
 export type MoveNoteInput = z.infer<typeof MoveNoteInput>;
 export const MOVE_NOTE_TOOL = {
@@ -238,6 +249,7 @@ export async function handleMoveNote(ctx: ToolContext, input: MoveNoteInput) {
   if (destination && !input.overwrite) throw new Error(`destination already exists: ${to}`);
   if (input.dry_run) return { dryRun: true, from, to, sourceHash: source.hash, destinationExists: !!destination };
   const result = await ctx.client.post("/move", { from, to, overwrite: input.overwrite });
+  if (input.detail !== "full") return { from, to };
   return { from, to, hash: source.hash, ...result };
 }
 
@@ -247,6 +259,7 @@ export const DeleteNoteInput = z.object({
   confirm_path: z.string().optional().describe("For permanent deletion, must exactly equal path."),
   expected_hash: ExpectedHash,
   dry_run: z.boolean().default(false),
+  detail: Detail,
 });
 export type DeleteNoteInput = z.infer<typeof DeleteNoteInput>;
 export const DELETE_NOTE_TOOL = {
@@ -262,11 +275,13 @@ export async function handleDeleteNote(ctx: ToolContext, input: DeleteNoteInput)
     if (input.confirm_path !== input.path) throw new Error("permanent deletion requires confirm_path to exactly equal path");
     if (input.dry_run) return { dryRun: true, path: notePath, mode: "permanent", hash: existing.hash };
     await ctx.client.delete(`/files/${encodeVaultPath(notePath)}`);
-    return { deleted: notePath, mode: "permanent", hash: existing.hash };
+    return input.detail === "full" ? { deleted: notePath, mode: "permanent", hash: existing.hash } : { deleted: notePath, mode: "permanent" };
   }
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const trashPath = ctx.policy.assertWrite(`.trash/${stamp}/${notePath}`, { allowTrash: true });
   if (input.dry_run) return { dryRun: true, path: notePath, mode: "trash", destination: trashPath, hash: existing.hash };
   await ctx.client.post("/move", { from: notePath, to: trashPath, overwrite: false });
-  return { deleted: notePath, mode: "trash", destination: trashPath, hash: existing.hash };
+  return input.detail === "full"
+    ? { deleted: notePath, mode: "trash", destination: trashPath, hash: existing.hash }
+    : { deleted: notePath, destination: trashPath };
 }

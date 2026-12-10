@@ -7,11 +7,13 @@ import {
   readNote,
   runBounded,
   writeNoteContent,
+  shortHash,
+  ExpectedHash,
+  Detail,
   type ToolContext,
 } from "../lib/vault.js";
 
 const NotePath = z.string().min(1).describe("Vault-relative Markdown path ending in .md.");
-const ExpectedHash = z.string().regex(/^[a-f0-9]{64}$/).optional();
 
 export const FrontmatterInput = z.discriminatedUnion("action", [
   z.object({ action: z.literal("get"), path: NotePath }),
@@ -21,6 +23,7 @@ export const FrontmatterInput = z.discriminatedUnion("action", [
     fields: z.record(z.unknown()).describe("Fields to merge. A null value deletes that key."),
     expected_hash: ExpectedHash,
     dry_run: z.boolean().default(false),
+    detail: Detail,
   }),
   z.object({
     action: z.literal("replace"),
@@ -28,6 +31,7 @@ export const FrontmatterInput = z.discriminatedUnion("action", [
     fields: z.record(z.unknown()).describe("Complete replacement frontmatter mapping."),
     expected_hash: ExpectedHash,
     dry_run: z.boolean().default(false),
+    detail: Detail,
   }),
   z.object({
     action: z.literal("delete_keys"),
@@ -35,6 +39,7 @@ export const FrontmatterInput = z.discriminatedUnion("action", [
     keys: z.array(z.string().min(1)).min(1).max(100),
     expected_hash: ExpectedHash,
     dry_run: z.boolean().default(false),
+    detail: Detail,
   }),
 ]);
 export type FrontmatterInput = z.infer<typeof FrontmatterInput>;
@@ -47,7 +52,7 @@ export async function handleFrontmatter(ctx: ToolContext, input: FrontmatterInpu
   const existing = await readNote(ctx, input.path);
   const split = splitFrontmatter(existing.content);
   if (input.action === "get") {
-    return { path: existing.path, hash: existing.hash, frontmatter: split.data, hasFrontmatter: split.hasFrontmatter };
+    return { path: existing.path, hash: shortHash(existing.hash), frontmatter: split.data, hasFrontmatter: split.hasFrontmatter };
   }
   assertExpectedHash(existing, input.expected_hash);
   let next: Record<string, unknown>;
@@ -68,8 +73,9 @@ export async function handleFrontmatter(ctx: ToolContext, input: FrontmatterInpu
     expectedHash: input.expected_hash,
     dryRun: input.dry_run,
     existing,
+    detail: input.detail,
   });
-  return { frontmatter: next, ...result };
+  return input.detail === "full" || input.dry_run ? { frontmatter: next, ...result } : result;
 }
 
 const TagDryRun = z.boolean().optional().describe(
@@ -88,6 +94,7 @@ export const TagsInput = z.discriminatedUnion("action", [
     tags: z.array(z.string().min(1)).min(1).max(100),
     expected_hash: ExpectedHash,
     dry_run: TagDryRun,
+    detail: Detail,
   }),
   z.object({
     action: z.literal("remove"),
@@ -96,6 +103,7 @@ export const TagsInput = z.discriminatedUnion("action", [
     locations: z.enum(["frontmatter", "inline", "both"]).default("frontmatter"),
     expected_hash: ExpectedHash,
     dry_run: TagDryRun,
+    detail: Detail,
   }),
   z.object({
     action: z.literal("rename"),
@@ -105,6 +113,7 @@ export const TagsInput = z.discriminatedUnion("action", [
     locations: z.enum(["frontmatter", "inline", "both"]).default("both"),
     max_notes: z.number().int().positive().max(5000).default(1000),
     dry_run: TagDryRun,
+    detail: Detail,
   }),
 ]);
 export type TagsInput = z.infer<typeof TagsInput>;
@@ -145,8 +154,9 @@ export async function handleTags(ctx: ToolContext, input: TagsInput) {
       expectedHash: input.expected_hash,
       dryRun,
       existing,
+      detail: input.detail,
     });
-    return { tags: extractTags(updated), ...result };
+    return input.detail === "full" ? { tags: extractTags(updated), ...result } : { ...result, tags: extractTags(updated).frontmatter };
   }
 
   const { notePath, folderPath } = splitPathScope(input.path);
@@ -214,7 +224,9 @@ export async function handleTags(ctx: ToolContext, input: TagsInput) {
     scanTruncated: listed.truncated,
     succeeded: changes.filter((change) => change.ok).length,
     failed: changes.filter((change) => !change.ok).length,
-    results: changes.map((change) => change.ok ? change.result : { path: (change.item as any).path, error: change.error }),
+    ...(input.detail === "full" || dryRun
+      ? { results: changes.map((change) => change.ok ? change.result : { path: (change.item as any).path, error: change.error }) }
+      : { errors: changes.filter((change) => !change.ok).map((change) => ({ path: (change.item as any).path, error: change.error })) }),
   };
 }
 

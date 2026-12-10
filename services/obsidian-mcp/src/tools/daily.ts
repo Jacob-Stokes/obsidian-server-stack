@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { encodeVaultPath } from "../obsidian-client.js";
-import { readNoteIfExists, writeNoteContent, type ToolContext } from "../lib/vault.js";
+import { readNoteIfExists, writeNoteContent, ExpectedHash, type ToolContext } from "../lib/vault.js";
 
 const DateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("YYYY-MM-DD");
 
@@ -11,7 +11,7 @@ export const DailyInput = z.discriminatedUnion("action", [
     action: z.literal("append"),
     date: DateString.optional().describe("Defaults to today in the configured vault timezone."),
     content: z.string().min(1),
-    expected_hash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+    expected_hash: ExpectedHash,
     dry_run: z.boolean().default(false),
   }),
 ]);
