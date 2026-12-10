@@ -16,7 +16,8 @@ All tool names start with `obsidian_`. Every tool except `list_vaults` takes a `
 | Group | Tools |
 |---|---|
 | Vaults | `list_vaults` (id, name and sync source of each vault; optional search) |
-| Read | `get_note`, `list_notes`, `search_notes`, `links`, `status` |
+| Read | `get_note` (whole note, a heading, or a line range), `list_notes`, `links`, `status` |
+| Search | `grep` (regex over note text, like ripgrep: matching files, lines with line numbers, or counts), `find_notes` (by path, tag or frontmatter) |
 | Write | `write_note`, `append_to_note`, `patch_note`, `replace_in_note` |
 | Organise | `move_note`, `delete_note` (moves to `.trash`), `bulk` |
 | Metadata | `manage_frontmatter`, `manage_tags` |

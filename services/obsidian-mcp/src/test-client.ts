@@ -39,8 +39,8 @@ async function main() {
   console.log(truncate(text(daily), 400));
 
   // 4. Search — something that should match
-  console.log("\n--- obsidian_search { q: 'homelab', path: 'Homelab', max_results: 3 } ---");
-  const search = await client.callTool({ name: "obsidian_search", arguments: { q: "homelab", path: "Homelab", max_results: 3 } });
+  console.log("\n--- obsidian_grep { pattern: 'homelab', path: 'Homelab', head_limit: 3 } ---");
+  const search = await client.callTool({ name: "obsidian_grep", arguments: { pattern: "homelab", path: "Homelab", head_limit: 3 } });
   console.log(truncate(text(search), 600));
 
   // 5. Write — PoC note to Scratch/

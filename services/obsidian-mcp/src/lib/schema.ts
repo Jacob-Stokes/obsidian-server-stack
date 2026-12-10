@@ -106,11 +106,16 @@ export function zodToJsonSchema(schema: z.ZodType): any {
   if (def.typeName === "ZodBoolean") {
     return { type: "boolean", ...(def.description ? { description: def.description } : {}) };
   }
-  if (def.typeName === "ZodOptional") return zodToJsonSchema(def.innerType);
+  if (def.typeName === "ZodOptional") {
+    const inner = zodToJsonSchema(def.innerType);
+    if (def.description) inner.description = def.description;
+    return inner;
+  }
   if (def.typeName === "ZodNullable") return { ...zodToJsonSchema(def.innerType), nullable: true };
   if (def.typeName === "ZodDefault") {
     const inner = zodToJsonSchema(def.innerType);
     inner.default = def.defaultValue();
+    if (def.description) inner.description = def.description;
     return inner;
   }
 
