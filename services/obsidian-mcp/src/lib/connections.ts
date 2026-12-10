@@ -58,7 +58,8 @@ export class VaultConnections {
       policy,
       dailyFolder: policy.resolveDefaultPath(process.env.OBSIDIAN_DAILY_FOLDER || "Journal"),
       timeZone: process.env.OBSIDIAN_TIMEZONE || "UTC",
-      maxAttachmentBytes: parseInt(process.env.OBSIDIAN_MAX_ATTACHMENT_BYTES || String(10 * 1024 * 1024), 10)
+      maxAttachmentBytes: parseInt(process.env.OBSIDIAN_MAX_ATTACHMENT_BYTES || String(10 * 1024 * 1024), 10),
+      ...(vault.app && process.env.OBSIDIAN_APP_TOKEN ? { app: this.appEndpoint(vault) } : {}),
     };
   }
 
@@ -66,10 +67,13 @@ export class VaultConnections {
   // vaults without the add-on, naming the ones that have it.
   async app(id?: string): Promise<AppTarget> {
     const vault = await this.resolve(id, (v) => v.app);
-    const token = process.env.OBSIDIAN_APP_TOKEN || "";
-    if (!token) throw new Error("The Obsidian app add-on isn't configured on this server (no OBSIDIAN_APP_TOKEN).");
+    if (!process.env.OBSIDIAN_APP_TOKEN) throw new Error("The Obsidian app add-on isn't configured on this server (no OBSIDIAN_APP_TOKEN).");
+    return { vault, ...this.appEndpoint(vault) };
+  }
+
+  private appEndpoint(vault: VaultConnection) {
     const host = `${process.env.OBSIDIAN_APP_HOST_PREFIX || ""}obsidian-${vault.id}-app`;
-    return { vault, url: `http://${host}:7310`, token };
+    return { url: `http://${host}:7310`, token: process.env.OBSIDIAN_APP_TOKEN || "" };
   }
 
   private async resolve(id?: string, require?: (v: VaultConnection) => boolean): Promise<VaultConnection> {

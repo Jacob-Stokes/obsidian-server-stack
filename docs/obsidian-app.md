@@ -3,7 +3,7 @@
 Everything above works on plain markdown files, with no Obsidian app on the server. Some things only the app can do: running community plugins such as [Linter](https://github.com/platers/obsidian-linter) or [Templater](https://github.com/SilentVoid13/Templater), or any command from the command palette. For those, `obsidian-stack app enable <id>` adds the full Obsidian app for one vault:
 
 - **In a browser tab:** [LinuxServer.io's Obsidian image](https://docs.linuxserver.io/images/docker-obsidian/) runs the desktop app on the server, at `http://localhost:7300` behind a generated login (in `state/<id>/app.env`). Like the MCP, it listens on localhost only.
-- **Driven by the MCP:** a small service in the same container works through the [official Obsidian CLI](https://obsidian.md/help/cli). Four tools appear for vaults with the app:
+- **Driven by the MCP:** a small service in the same container works through the [official Obsidian CLI](https://obsidian.md/help/cli). These tools appear for vaults with the app:
 
 | Tool | Does |
 |---|---|
@@ -14,6 +14,8 @@ Everything above works on plain markdown files, with no Obsidian app on the serv
 | `obsidian_app_bases` | List [Bases](https://obsidian.md/help/bases) and their views, query a view's rows as JSON (exactly as Obsidian evaluates them), and create a note through a base |
 | `obsidian_app_vault_health` | Orphaned notes, dead ends and unresolved links, from Obsidian's own link index |
 | `obsidian_app_screenshot` | An image of the app, optionally after opening a file: canvases, diagrams, Bases, plugin views such as Kanban. Any size per call (`width`, `height`, `scale`); 1600×1000 at 2× by default, set by `APP_SCREENSHOT_SIZE` |
+
+Moves made with `obsidian_move_note` also go through the app while it's running, so Obsidian updates links itself, including in canvases. This follows the vault's "Automatically update internal links" setting; when it's off, the MCP updates the links instead ([Moving notes](mcp.md#moving-notes)).
 
 - **Same files, no extra sync:** the app opens `vaults/<id>/` and doesn't sync by itself. The vault's own sync keeps that folder current, and the app picks up changes on disk. Its own sync (LiveSync plugin or Obsidian Sync) is best left off, as it would be a second sync client on the same folder.
 - **Plugins from the other devices (Official Sync):** for an Official Sync vault, enabling the app offers to turn on settings sync as well. The other devices' community plugins, their settings, theme and hotkeys then come to the server, and the app runs them. Like the notes, it's two-way: plugin changes made on the server reach every device. So the same step asks whether the MCP may change plugins, and leaves them read-only unless told otherwise.

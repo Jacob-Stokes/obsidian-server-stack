@@ -11,7 +11,8 @@ app over the app's single-instance socket.
 
 Only a fixed set of CLI commands is reachable over HTTP: listing and running
 commands; managing community plugins (with their settings), themes and CSS
-snippets; querying Bases; link health; and screenshots of the app. `eval` and the rest are not. Commands can be narrowed further with
+snippets; querying Bases; link health; moving files with their links
+updated; and screenshots of the app. `eval` and the rest are not. Commands can be narrowed further with
 APP_COMMANDS, a comma-separated list of patterns such as
 "obsidian-linter:*,templater-obsidian:*" (default *). APP_EXTENSIONS=read
 leaves plugins, themes and snippets visible but unchangeable.
@@ -401,6 +402,46 @@ def wait_for_index(seconds=90):
         raise RuntimeError("Obsidian is still indexing the vault; try again in a minute.")
 
 
+def move(body):
+    """Move or rename a file the way the app does, so Obsidian updates links to
+    it (in notes, canvases and Bases) from its own index. Only when the vault's
+    "Automatically update internal links" setting is on: otherwise the app
+    would move the file and leave the links, and obsidian-mcp's own link
+    rewriting does better. Answers {"moved": false, "reason"} rather than an
+    error when it declines, so the MCP can fall back."""
+    src, dst = vault_path(body, "from"), vault_path(body, "to")
+    if src == dst:
+        raise ValueError("from and to are the same path")
+    # Ask the running app, not app.json: Obsidian keeps settings in memory, so
+    # the file can disagree until the app restarts (found by testing). Fixed
+    # internal code, like wait_for_index.
+    if run("eval", 'code=app.vault.getConfig("alwaysUpdateLinks")').removeprefix("=> ").strip() != "true":
+        return {"moved": False, "reason": "Automatically update internal links is off in this vault's settings"}
+    if not os.path.exists(os.path.join("/vault", src)):
+        return {"moved": False, "reason": f"{src} doesn't exist"}
+    if os.path.exists(os.path.join("/vault", dst)):
+        return {"moved": False, "reason": f"{dst} already exists"}
+    wait_for_index()
+    # A file written moments ago may not be in the app's file list yet.
+    if not wait_for(lambda: src in run("files").splitlines(), 15):
+        return {"moved": False, "reason": f"the app hasn't seen {src} yet"}
+    # The CLI won't move into a folder that doesn't exist yet (ENOENT, found by
+    # testing), so make it first, owned like the rest of the vault.
+    parent, made = os.path.dirname(os.path.join("/vault", dst)), []
+    while not os.path.isdir(parent):
+        made.append(parent)
+        parent = os.path.dirname(parent)
+    for folder in reversed(made):
+        os.mkdir(folder)
+        os.chown(folder, int(os.environ.get("PUID", 1000)), int(os.environ.get("PGID", 1000)))
+    run("move", f"path={src}", f"to={dst}")
+    if not wait_for(lambda: os.path.exists(os.path.join("/vault", dst)) and not os.path.exists(os.path.join("/vault", src)), 15):
+        raise RuntimeError(f"The app didn't finish moving {src}.")
+    wait_for_index(30)  # link rewrites are written after the rename
+    time.sleep(2)  # canvases are rewritten a moment later still (found by testing)
+    return {"moved": True, "from": src, "to": dst}
+
+
 def limit_of(body, default=100, most=1000):
     return max(1, min(int(body.get("limit", default)), most))
 
@@ -559,6 +600,8 @@ def handle(route, body):
         return appearance(body)
     if route == "/bases":
         return bases(body)
+    if route == "/move":
+        return move(body)
     if route == "/vault_health":
         return vault_health(body)
     if route == "/screenshot":

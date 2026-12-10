@@ -22,7 +22,7 @@ import {
   Detail,
   type ToolContext,
 } from "../lib/vault.js";
-import { applyRelinks, describePlan, planRelinks, readVault } from "../lib/relink.js";
+import { applyRelinks, describePlan, planRelinks, readVault, type RelinkPlan } from "../lib/relink.js";
 
 const NotePath = z.string().min(1).describe("Vault-relative Markdown path ending in .md.");
 
@@ -269,10 +269,51 @@ export async function handleMoveNote(ctx: ToolContext, input: MoveNoteInput) {
   if (input.dry_run) {
     return { dryRun: true, from, to, sourceHash: source.hash, destinationExists: !!destination, ...(plan ? describePlan(plan) : {}) };
   }
+  // With the Obsidian app running for this vault, let Obsidian move it: it updates
+  // links from its own index, including in canvases and Bases. Otherwise, or if
+  // the app declines or fails before moving, move the file and rewrite links here.
+  if (plan && ctx.app && !destination) {
+    const viaApp = await moveWithApp(ctx, from, to, plan);
+    if (viaApp) return input.detail === "full" ? { ...viaApp, hash: source.hash } : viaApp;
+  }
   const result = await ctx.client.post("/move", { from, to, overwrite: input.overwrite });
   const links = plan ? await applyRelinks(ctx, plan) : {};
   if (input.detail !== "full") return { from, to, ...links };
   return { from, to, hash: source.hash, ...result, ...links };
+}
+
+/** Move through the vault's Obsidian app. Null when the app declined or wasn't reachable and nothing moved. */
+async function moveWithApp(ctx: ToolContext, from: string, to: string, plan: RelinkPlan) {
+  let answer: any = null, failure = "";
+  try {
+    const res = await fetch(`${ctx.app!.url}/move`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${ctx.app!.token}`, "content-type": "application/json" },
+      body: JSON.stringify({ from, to }),
+      signal: AbortSignal.timeout(150_000),
+    });
+    answer = await res.json().catch(() => ({}));
+    if (!res.ok) failure = answer?.error || `HTTP ${res.status}`;
+  } catch (error: any) {
+    failure = error?.message ?? String(error);
+  }
+  if (!failure && answer?.moved !== true) return null; // declined: setting off, file not seen yet
+  if (failure) {
+    // Only fall back if nothing moved; a half-done app move is reported, not repeated.
+    const [src, dst] = await Promise.all([readNoteIfExists(ctx, from), readNoteIfExists(ctx, to)]);
+    if (src && !dst) return null;
+    if (!dst) throw new Error(`the Obsidian app failed moving ${from}: ${failure}`);
+  }
+  // Obsidian doesn't say what it changed: count the planned notes whose links it rewrote.
+  let updated = 0, notes = 0;
+  for (const edit of plan.edits) {
+    const now = await readNoteIfExists(ctx, edit.pathAfter);
+    if (now && now.content !== edit.before) { updated += edit.links; notes++; }
+  }
+  return {
+    from, to, via: "obsidian", links_updated: updated, notes_updated: notes,
+    ...(failure ? { warning: `the app reported an error after moving: ${failure}` } : {}),
+  };
 }
 
 export const DeleteNoteInput = z.object({

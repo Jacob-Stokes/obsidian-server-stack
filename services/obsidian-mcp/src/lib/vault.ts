@@ -10,6 +10,8 @@ export type ToolContext = {
   dailyFolder: string;
   timeZone: string;
   maxAttachmentBytes: number;
+  /** The vault's Obsidian app add-on, when it's enabled: moves go through it. */
+  app?: { url: string; token: string };
 };
 
 export type NoteSnapshot = {
