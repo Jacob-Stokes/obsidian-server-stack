@@ -31,8 +31,6 @@ import {
 import { ATTACHMENTS_TOOL, AttachmentsInput, handleAttachments } from "./tools/attachments.js";
 import { BULK_TOOL, BulkInput, handleBulk } from "./tools/bulk.js";
 import { DAILY_TOOL, DailyInput, handleDaily } from "./tools/daily.js";
-import { FILES_TOOL, FilesInput, handleFiles } from "./tools/files.js";
-import { FOLDERS_TOOL, FoldersInput, handleFolders } from "./tools/folders.js";
 import { handleLinks, LINKS_TOOL, LinksInput } from "./tools/links.js";
 import {
   FRONTMATTER_TOOL,
@@ -260,16 +258,6 @@ export function obsidianTools(connections: VaultConnections): ToolRegistration[]
     {
       def: { ...STACK_SETUP_URI_TOOL, inputSchema: StackSetupUriInput, annotations: READ_ONLY },
       handler: async (i) => handleStackSetupUri(i)
-    },
-
-    // Compatibility aliases retained for existing agents and automations.
-    {
-      def: { ...FILES_TOOL, inputSchema: withVaultId(FilesInput), annotations: MUTATING },
-      handler: async (i) => handleFiles(await connections.context(i.vault_id), i)
-    },
-    {
-      def: { ...FOLDERS_TOOL, inputSchema: withVaultId(FoldersInput), annotations: READ_ONLY },
-      handler: async (i) => handleFolders(await connections.context(i.vault_id), i)
     }
   ];
 }

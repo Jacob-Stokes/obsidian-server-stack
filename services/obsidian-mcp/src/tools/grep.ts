@@ -20,7 +20,7 @@ export const GrepInput = z.object({
   case_sensitive: z.boolean().default(false).describe("Searches ignore case unless this is true."),
   head_limit: z.number().int().positive().max(500).optional()
     .describe("Maximum entries returned: files, notes for count, or lines for content. Defaults: 50 files or counts, 100 content lines."),
-  offset: z.number().int().min(0).default(0).describe("Skip this many entries, to page with next_offset."),
+  offset: z.number().int().min(0).default(0).describe("Skip this many entries; a reply with more results says which offset to use next."),
 });
 export type GrepInput = z.infer<typeof GrepInput>;
 

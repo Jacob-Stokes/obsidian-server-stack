@@ -159,11 +159,11 @@ export function shortHash(hash: string | null | undefined) {
 }
 
 export const ExpectedHash = z.string().regex(/^[a-f0-9]{12,64}$/).optional()
-  .describe("Hash from a prior read or write. The write fails if the note changed since.");
+  .describe("Hash from a prior read; the write fails if the note changed since.");
 
 /** Mutations reply compactly unless the caller asks for detail="full". */
 export const Detail = z.enum(["compact", "full"]).optional()
-  .describe('"full" returns the long reply: full before/after hashes, sizes and per-note results.');
+  .describe('"full" for the long reply (full hashes, sizes, per-note results).');
 export type Detail = z.infer<typeof Detail>;
 
 export async function readNote(ctx: ToolContext, rawPath: string): Promise<NoteSnapshot> {
