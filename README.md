@@ -15,35 +15,13 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Jacob-Stokes/obsidian-server-stack" alt="MIT license"></a>
 </p>
 
-An Obsidian vault is a good long-term memory for AI tools: notes, plans, research, journals, all in plain markdown. But most Obsidian MCP servers run on a personal computer, and many need the Obsidian app open, so the notes disappear whenever that machine sleeps. That rules out AI tools on a phone, web-based clients, and agents that run on a schedule.
+Obsidian Server Stack keeps a synced copy of your vault on a Linux server. An MCP client can search your notes or edit a file while your laptop is asleep. When your laptop syncs again, the edit shows up in Obsidian.
 
-This stack keeps the vault on an always-on server instead. Devices go on syncing with Obsidian as usual, and any MCP client can read and write the same notes over HTTP, at any hour.
-
-<p align="center">
-  <img src="assets/installer-preview.gif" alt="Obsidian installer starting services and selecting a sync method for a demo vault" width="720">
-</p>
-
-## Features
-
-**Works with the sync already in use.** Each vault syncs in its own way: self-hosted LiveSync (free, end-to-end encrypted, set up on devices with a Setup URI), Official Obsidian Sync, or git. One server can hold several vaults, mixing sync methods and accounts, each with its own settings.
-
-**Thorough note tools.** Read, search, write and edit notes; frontmatter, tags, links and backlinks; daily notes; attachments; bulk changes across many files. Notes stay plain markdown, edited in place, so every device sees the changes through its normal sync.
-
-**Careful with the vault.** Edits can check that a note hasn't changed since it was read, so nothing written on a phone a minute ago gets overwritten. Deletions go to the vault's trash, bulk changes can be previewed first, and Obsidian's settings folder is out of reach.
-
-**Headless and light.** No Obsidian app or virtual machine: a few small containers, about 230 MB of RAM for a server with three vaults.
-
-**The full app when needed.** An optional add-on runs the real Obsidian app per vault, which lets AI tools run community plugins and commands, query Bases, and take screenshots of canvases and plugin views. With Official Sync, plugins and settings come from the other devices.
-
-**Managed from AI tools, too.** Another optional add-on lets an AI client add vaults, check sync and hand out Setup URIs, through a fixed set of checked operations.
-
-**Reachable safely.** The MCP listens on localhost, with a bearer token and optional OAuth login, ready to put behind Tailscale, Cloudflare Tunnel or a reverse proxy.
+Each vault can use Obsidian Sync, Self-hosted LiveSync, or Git. You can keep several vaults on one server, even if they use different sync methods or accounts.
 
 ## Install
 
-Two ways, running the same containers. Requires Linux with Docker (Compose v2).
-
-**Installer**, for most setups: asks a few questions, adds vaults and makes Setup URIs for devices. Everything runs as one Docker Compose project in the install folder, managed with the `obsidian-stack` command or plain `docker compose`.
+On a Linux server with Docker and Compose 2.20 or later, run the installer:
 
 ```bash
 git clone https://github.com/Jacob-Stokes/obsidian-server-stack.git
@@ -51,18 +29,28 @@ cd obsidian-server-stack
 ./install.sh
 ```
 
-**Docker Compose**, for servers where everything is a compose file: [`examples/compose.yml`](examples/compose.yml) builds the services straight from this repository, with no installer. See [Docker Compose](https://jacob-stokes.github.io/obsidian-server-stack/compose/).
+The installer asks how you sync your first vault. If you pick self-hosted LiveSync, it gives you a Setup URI to open on your other devices. Use `obsidian-stack` to add more vaults later. If you already manage your own Compose files, start with the [example compose.yml](examples/compose.yml) and the [Compose guide](https://jacob-stokes.github.io/obsidian-server-stack/compose/).
 
-The MCP endpoint is then `http://localhost:7002/mcp`, with its bearer token in `.env`.
+<p align="center">
+  <img src="assets/installer-preview.gif" alt="Obsidian installer starting services and selecting a sync method for a demo vault" width="720">
+</p>
 
-## Documentation
+## Connect an MCP client
 
-**[jacob-stokes.github.io/obsidian-server-stack](https://jacob-stokes.github.io/obsidian-server-stack/)**
+The default endpoint is `http://localhost:7002/mcp`. Its bearer token is in `.env`. To connect from another machine, put the endpoint behind Tailscale, Cloudflare Tunnel or your reverse proxy. The [connection guide](https://jacob-stokes.github.io/obsidian-server-stack/mcp/) covers remote access and OAuth.
 
-- [How it works](https://jacob-stokes.github.io/obsidian-server-stack/how-it-works/): vaults, containers and sync sources
-- [Self-hosted LiveSync](https://jacob-stokes.github.io/obsidian-server-stack/livesync/): devices, Setup URIs, HTTPS for phones
-- [Managing with obsidian-stack](https://jacob-stokes.github.io/obsidian-server-stack/managing/) and [connecting to the MCP](https://jacob-stokes.github.io/obsidian-server-stack/mcp/)
-- Optional: the [Obsidian app](https://jacob-stokes.github.io/obsidian-server-stack/obsidian-app/) for plugins, Bases and screenshots, and [managing the stack from AI tools](https://jacob-stokes.github.io/obsidian-server-stack/ai-management/)
+You can ask a client to find a note by tag, follow its backlinks, or append a line to today's daily note. The tools also handle frontmatter and attachments. Bulk edits have a preview, and deleted notes go to the vault's `.trash` folder.
+
+When a client reads a note, it gets a hash of the server's copy. If it sends that hash back as `expected_hash` with an edit, the server rejects the edit if the file has changed. Changes still waiting to sync from your phone are invisible to this check. The note API blocks access to `.obsidian` by default. You can allow specific subfolders with `CONFIG_PATHS`.
+
+## Optional services
+
+The core tools work directly on Markdown files. A test install with three vaults used about 230 MB of RAM at idle. [Memory use by service](https://jacob-stokes.github.io/obsidian-server-stack/installer/)
+
+- Enable the [Obsidian app](https://jacob-stokes.github.io/obsidian-server-stack/obsidian-app/) for a vault if you want to run community plugins, query Bases or take a screenshot of a canvas.
+- Enable the [manager](https://jacob-stokes.github.io/obsidian-server-stack/ai-management/) if you want an MCP client to add vaults, check their sync status or generate LiveSync Setup URIs.
+
+For the layout on disk and day-to-day commands, see [How it works](https://jacob-stokes.github.io/obsidian-server-stack/how-it-works/) and the [obsidian-stack command reference](https://jacob-stokes.github.io/obsidian-server-stack/managing/).
 
 ## License
 

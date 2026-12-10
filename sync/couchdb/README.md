@@ -30,6 +30,6 @@ The easiest way to choose is `obsidian-stack address` (also asked when the first
 
 Each profile's settings are in this folder's `.env` (see `.env.example`). Set `COMPOSE_PROFILES` in the install's own `.env`, then run `docker compose up -d` in the install folder. Once one is running, `obsidian-stack setup-uri <id> --url` sets the HTTPS address and prints a new Setup URI for each vault.
 
-## Removing
+## Stopping CouchDB
 
-`docker compose down` stops CouchDB. Adding `-v` also deletes every vault's database; devices keep their own copies.
+Running `docker compose down` from the install folder stops the whole stack, including CouchDB. The databases live on the host in `state/couchdb/data/`. That directory survives both `docker compose down` and `docker compose down -v` because it is bind-mounted into the container. Run `docker compose up -d` to start the stack again with the same data.
