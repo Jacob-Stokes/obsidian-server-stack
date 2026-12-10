@@ -1,13 +1,23 @@
-# Managing the stack from AI tools (optional)
+# Managing the stack from AI tools
 
-`obsidian-stack manager enable` lets AI tools connected to the MCP manage the install itself. Five `obsidian_stack_*` tools appear:
+The optional manager lets an MCP client add vaults and manage sync. If you ask it to pair a LiveSync device, the Setup URI and its passphrase appear together in the conversation. Anyone with both can join the vault. For a Git vault, the manager returns the **public** deploy key for you to add to the repository with write access.
 
-| Tool | Does |
+The manager needs the Docker socket, which gives its container root-equivalent access to the host. It's off by default. Keep the MCP endpoint private or protect it with OAuth before enabling the manager.
+
+```bash
+obsidian-stack manager enable
+```
+
+| Tool | What you can do |
 |---|---|
-| `obsidian_stack_status` | The core containers and every vault: sync source and state, note count, Obsidian app |
+| `obsidian_stack_status` | Check the core containers and see each vault’s sync source, state, note count and app status |
 | `obsidian_stack_vaults` | Add a vault (self-hosted LiveSync, Official Sync, git or none), rename one, or remove one (its notes are kept) |
 | `obsidian_stack_sync` | Restart a vault's sync, read its recent logs, or fetch a LiveSync vault again after a device rebuilt it |
 | `obsidian_stack_app` | Turn the Obsidian app on or off for a vault |
-| `obsidian_stack_setup_uri` | A Setup URI and passphrase for a self-hosted LiveSync vault's devices |
+| `obsidian_stack_setup_uri` | Generate a Setup URI and passphrase to pair a device |
 
-It's off by default because it needs Docker, which is root-equivalent on the server. It runs in its own container ([`extras/manager`](https://github.com/Jacob-Stokes/obsidian-server-stack/blob/main/extras/manager)), separate from the MCP, and only performs those operations, each as an `obsidian-stack` command with checked arguments: no raw Docker, no uninstall or update, no deleting notes. Some things stay at the terminal: Official Sync vaults can only be added by reusing an account already signed in on the server, and joining an existing LiveSync server needs its Setup URI and passphrase. Setup URIs, passphrases and git deploy keys it creates are returned to the AI client, so they appear in that conversation. With the manager on, keep the MCP private or behind OAuth. The reasoning: [docs/decisions/001-mcp-stack-management.md](decisions/001-mcp-stack-management.md).
+To add an Official Sync vault, sign in to the account on the server first. The manager can reuse that login. To join an existing LiveSync server, run `obsidian-stack add` at the terminal with its Setup URI and passphrase.
+
+The manager runs in a separate container. Each request maps to an `obsidian-stack` command with validated arguments. The tools above are the full list. Removing a vault leaves its notes on disk. [Manager design and permissions](decisions/001-mcp-stack-management.md)
+
+To turn the tools off, run `obsidian-stack manager disable`.
