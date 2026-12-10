@@ -1,32 +1,24 @@
 # Obsidian Server Stack
 
-An Obsidian vault on a server, synced across devices and reachable over MCP.
+## Choose an install method
 
-Most Obsidian MCP servers run on a personal computer, and many also need the Obsidian app open, so the vault is unreachable whenever that machine is off. This stack keeps copies of one or more vaults on an always-on server instead, each synced with other devices in its own way and all reachable by any MCP client over HTTP. It runs headless: no Obsidian app or virtual machine, just a few small containers and the notes as plain markdown files.
-
-![Choosing a sync method for a demo vault](https://raw.githubusercontent.com/Jacob-Stokes/obsidian-server-stack/main/assets/installer-preview.gif)
-
-## Two ways to run it
-
-Both run the same containers in Docker. They differ in what manages them.
+Use the installer if you want it to set up sync and add vaults for you. If you maintain a Compose file for each service on your server, you can use the same containers in your own file.
 
 | | [Installer](installer.md) | [Docker Compose](compose.md) |
 |---|---|---|
-| Setup | `./install.sh` asks a few questions | A compose file and `.env`, written by hand |
-| Adding vaults | `obsidian-stack add`, or from an AI tool ([manager](ai-management.md)) | Editing the compose file |
-| Self-hosted LiveSync, Setup URIs | Built in | By hand |
-| What runs it | One compose project: the repository's `docker-compose.yml` plus a `vaults.compose.yml` written for each change | The compose file written by hand |
-| On disk | The install folder: notes, settings and data, nothing in Docker volumes | The compose file, `.env` and its volumes |
-| Suits | Most setups | Servers where everything is a compose file |
+| Get started | Run `./install.sh` | Copy the example Compose file and create `.env` |
+| Add a vault | Run `obsidian-stack add` or use the optional [manager](ai-management.md) | Edit the Compose file |
+| Pair a self-hosted LiveSync device | The installer generates a Setup URI | Configure CouchDB and pairing yourself |
+| Storage | Notes, settings and sync data live in the install folder | The example uses Docker volumes |
 
-## Sync sources
+## Choose how each vault syncs
 
-Each vault syncs with other devices in its own way, and one install can mix them:
+You can use a different method for each vault in the same install.
 
-- **[Self-hosted LiveSync](livesync.md)**: CouchDB on the same server, end-to-end encrypted; devices join with a Setup URI. Free.
-- **An existing LiveSync server**, joined with its Setup URI. Free.
-- **Official Obsidian Sync**, with Obsidian's own headless client. [Subscription](https://obsidian.md/sync).
-- **Git**, with the obsidian-git plugin on devices. Free.
-- **None**: the folder is managed by hand.
+- **Self-hosted LiveSync.** The stack runs CouchDB on your server. Pair each device with a Setup URI. [Pairing and HTTPS for phones](livesync.md)
+- **Existing LiveSync server.** Use its Setup URI to join the vault as another device.
+- **Official Obsidian Sync.** Sign in with your existing [Obsidian Sync subscription](https://obsidian.md/sync).
+- **Git.** Point the server and the obsidian-git plugin on your devices at the same repository.
+- **None.** Manage the files in the vault folder yourself.
 
-More in [How it works](how-it-works.md).
+Once your vault is ready, [connect an MCP client](mcp.md). For the container layout and where your notes live, see [How it works](how-it-works.md).
