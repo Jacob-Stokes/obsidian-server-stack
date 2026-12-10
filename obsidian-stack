@@ -1071,9 +1071,16 @@ cmd_address() {
 device_url() {
   local cur old
   cur="$(couch_get COUCHDB_DEVICE_URL)"
-  if [ -z "$cur" ] || [ -n "${1:-}" ]; then
+  # An address given with --device-url always wins over the saved one (it
+  # used to be ignored once an address was saved, even by add).
+  if [ -z "$cur" ] || [ -n "${1:-}" ] || [ -n "${PRESET[device-url]:-}" ]; then
     if [ -n "${PRESET[device-url]:-}" ] && [ -z "${PRESET[https]:-}" ]; then
       couch_set COUCHDB_DEVICE_URL "${PRESET[device-url]}"
+      if [ -n "$cur" ] && [ "${PRESET[device-url]%/}" != "${cur%/}" ]; then
+        local others; others="$(reg list | awk -F'\t' '$2=="livesync" {print $1}' | paste -sd' ' -)"
+        info "Device address changed from $cur to ${PRESET[device-url]}" >&2
+        [ -n "$others" ] && info "Devices of other LiveSync vaults need new Setup URIs: $ME setup-uri <id> ($others)" >&2
+      fi
     elif [ -n "$NONINTERACTIVE" ] && [ -z "${PRESET[https]:-}" ] && [ -n "$cur" ]; then
       :   # scripted, with no new address given: keep the current one
     else

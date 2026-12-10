@@ -35,7 +35,7 @@ export const StackVaultsInput = z.discriminatedUnion("action", [
       .string()
       .max(300)
       .optional()
-      .describe("livesync only: the address devices use to reach CouchDB, e.g. https://couchdb.example.com (phones need https). Needed for the first self-hosted LiveSync vault."),
+      .describe("livesync only: the address devices use to reach CouchDB, e.g. https://couchdb.example.com (phones need https). Needed for the first self-hosted LiveSync vault; given later, it replaces the saved address for every self-hosted LiveSync vault, whose devices then need new Setup URIs."),
     livesync_version: LivesyncRelease.optional().describe(
       "livesync only: the LiveSync release the server runs, if none has been chosen yet (the first LiveSync vault). Default tested. Later changes: obsidian_stack_livesync."
     ),
