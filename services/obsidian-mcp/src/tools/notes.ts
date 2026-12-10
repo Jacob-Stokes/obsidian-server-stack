@@ -22,6 +22,7 @@ import {
   Detail,
   type ToolContext,
 } from "../lib/vault.js";
+import { applyRelinks, describePlan, planRelinks, readVault } from "../lib/relink.js";
 
 const NotePath = z.string().min(1).describe("Vault-relative Markdown path ending in .md.");
 
@@ -245,13 +246,14 @@ export const MoveNoteInput = z.object({
   to: NotePath,
   overwrite: z.boolean().default(false),
   expected_hash: ExpectedHash,
+  update_links: z.boolean().default(true).describe("Rewrite links in other notes so they still point at this note. Ambiguous links are left alone and counted."),
   dry_run: z.boolean().default(false),
   detail: Detail,
 });
 export type MoveNoteInput = z.infer<typeof MoveNoteInput>;
 export const MOVE_NOTE_TOOL = {
   name: "obsidian_move_note",
-  description: "Move or rename one note. Defaults to refusing an existing destination. Supports source expected_hash and dry_run.",
+  description: "Move or rename one note, updating links to it in other notes (as Obsidian does). Refuses an existing destination unless overwrite. dry_run lists the notes whose links would change.",
   inputSchema: MoveNoteInput,
 };
 export async function handleMoveNote(ctx: ToolContext, input: MoveNoteInput) {
@@ -261,10 +263,16 @@ export async function handleMoveNote(ctx: ToolContext, input: MoveNoteInput) {
   assertExpectedHash(source, input.expected_hash);
   const destination = await readNoteIfExists(ctx, to);
   if (destination && !input.overwrite) throw new Error(`destination already exists: ${to}`);
-  if (input.dry_run) return { dryRun: true, from, to, sourceHash: source.hash, destinationExists: !!destination };
+  const plan = input.update_links && from !== to
+    ? await readVault(ctx).then((vault) => planRelinks(vault.notes, vault.paths, [{ from, to }]))
+    : null;
+  if (input.dry_run) {
+    return { dryRun: true, from, to, sourceHash: source.hash, destinationExists: !!destination, ...(plan ? describePlan(plan) : {}) };
+  }
   const result = await ctx.client.post("/move", { from, to, overwrite: input.overwrite });
-  if (input.detail !== "full") return { from, to };
-  return { from, to, hash: source.hash, ...result };
+  const links = plan ? await applyRelinks(ctx, plan) : {};
+  if (input.detail !== "full") return { from, to, ...links };
+  return { from, to, hash: source.hash, ...result, ...links };
 }
 
 export const DeleteNoteInput = z.object({

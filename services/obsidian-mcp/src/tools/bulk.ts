@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { sha256, shortHash, runBounded, ExpectedHash, Detail, type ToolContext } from "../lib/vault.js";
+import { sha256, shortHash, runBounded, normalizeVaultPath, ExpectedHash, Detail, type ToolContext } from "../lib/vault.js";
+import { applyRelinks, describePlan, planRelinks, readVault } from "../lib/relink.js";
 import { handleFrontmatter } from "./metadata.js";
 import {
   handleAppendNote,
@@ -35,6 +36,7 @@ export const BulkInput = z.discriminatedUnion("action", [
     action: z.literal("move"),
     moves: z.array(z.object({ from: Path, to: Path, expected_hash: Hash })).min(1).max(50),
     overwrite: z.boolean().default(false),
+    update_links: z.boolean().default(true).describe("Rewrite links in other notes so they still point at the moved notes."),
     dry_run: z.boolean().default(false),
     detail: Detail,
   }),
@@ -109,6 +111,7 @@ export async function handleBulk(ctx: ToolContext, input: BulkInput) {
         to: move.to,
         overwrite: input.overwrite,
         expected_hash: move.expected_hash,
+        update_links: false,
         dry_run: input.dry_run,
         detail: input.detail,
       });
@@ -138,13 +141,24 @@ export async function handleBulk(ctx: ToolContext, input: BulkInput) {
       });
       break;
   }
+  // Moves: read the vault once before moving, then fix links for the moves that succeeded.
+  const vault = input.action === "move" && input.update_links ? await readVault(ctx) : null;
   const results = await runBounded(items, 4, operation);
+  let links: Record<string, unknown> = {};
+  if (vault && input.action === "move") {
+    const done = results.filter((r) => r.ok).map((r) => {
+      const item = r.item as { from: string; to: string };
+      return { from: normalizeVaultPath(item.from), to: normalizeVaultPath(item.to) };
+    }).filter((m) => m.from !== m.to);
+    const plan = planRelinks(vault.notes, vault.paths, done);
+    links = input.dry_run ? describePlan(plan) : await applyRelinks(ctx, plan);
+  }
   if (input.detail !== "full" && !input.dry_run) {
     const errors = results.filter((result) => !result.ok).map((result) => {
       const item = result.item as any;
       return { path: typeof item === "string" ? item : item?.path ?? item?.from, error: result.error };
     });
-    return { action: input.action, ok: results.length - errors.length, failed: errors.length, ...(errors.length ? { errors } : {}) };
+    return { action: input.action, ok: results.length - errors.length, failed: errors.length, ...(errors.length ? { errors } : {}), ...links };
   }
   return {
     action: input.action,
@@ -152,5 +166,6 @@ export async function handleBulk(ctx: ToolContext, input: BulkInput) {
     succeeded: results.filter((result) => result.ok).length,
     failed: results.filter((result) => !result.ok).length,
     results: results.map((result) => result.ok ? result.result : { item: result.item, error: result.error }),
+    ...links,
   };
 }
