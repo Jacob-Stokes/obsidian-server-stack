@@ -10,7 +10,7 @@ cd obsidian-server-stack
 
 The installer generates secrets, starts the core containers, adds a first vault, and offers to put an `obsidian-stack` command on the PATH for managing the install afterwards. Once finished, the MCP endpoint is at `http://localhost:7002/mcp`, with its bearer token in `.env`.
 
-![Obsidian installer preview](https://raw.githubusercontent.com/Jacob-Stokes/obsidian-server-stack/main/assets/installer-preview.gif)
+![Obsidian installer preview](https://raw.githubusercontent.com/Jacob-Stokes/obsidian-server-stack/main/docs/assets/installer-preview.gif)
 
 Keep the LiveSync pairing screen private. The Setup URI and its passphrase
 together contain the settings a device needs to join the vault. Do not record

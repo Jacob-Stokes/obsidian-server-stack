@@ -11,4 +11,4 @@ site/
 vaults.compose.yml
 docker-compose.override.yml
 # Raw installer recordings can contain reusable LiveSync pairing credentials.
-/assets/installer.gif
+/docs/assets/installer.gif

@@ -19,7 +19,7 @@ If a device rebuilds the remote database, the server worker gets locked out. Run
 
 A plugin update on a device can change the database format. If the server worker is still on an older release, it may stop reading that vault. The stack builds the worker from LiveSync's release source so it can follow the plugin even when upstream container images lag behind.
 
-Renovate updates the worker and Setup URI generator together. Before each update, [the sync test](https://github.com/Jacob-Stokes/obsidian-server-stack/blob/main/scripts/test-livesync.sh) pairs a device, syncs notes in both directions and recovers a locked vault. Once the update is merged, run `obsidian-stack update` to install it.
+Renovate updates the worker and Setup URI generator together. Before each update, [the sync test](https://github.com/Jacob-Stokes/obsidian-server-stack/blob/main/.github/scripts/test-livesync.sh) pairs a device, syncs notes in both directions and recovers a locked vault. Once the update is merged, run `obsidian-stack update` to install it.
 
 ## Phones and HTTPS
 

@@ -16,7 +16,7 @@ The test covered manual Compose on Apple silicon. Intel Macs, the native install
 
 ## Quick start
 
-[`examples/compose.yml`](https://github.com/Jacob-Stokes/obsidian-server-stack/blob/main/examples/compose.yml) serves one Official Sync vault. In a new folder, save it as `compose.yml` and create `.env` next to it:
+[`docs/compose.example.yml`](https://github.com/Jacob-Stokes/obsidian-server-stack/blob/main/docs/compose.example.yml) serves one Official Sync vault. In a new folder, save it as `compose.yml` and create `.env` next to it:
 
 ```bash
 VAULT_NAME=Notes            # the vault's name in Obsidian Sync

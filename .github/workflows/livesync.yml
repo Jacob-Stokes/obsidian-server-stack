@@ -1,6 +1,6 @@
 name: livesync
 
-# End-to-end test of self-hosted LiveSync (scripts/test-livesync.sh): an
+# End-to-end test of self-hosted LiveSync (.github/scripts/test-livesync.sh): an
 # install, a simulated device joining with a Setup URI, notes both ways, and
 # recovery after a device locks the database. Runs on changes to the
 # LiveSync version, which is how Renovate's pull requests get tested, and to
@@ -14,7 +14,7 @@ on:
       - "obsidian-stack"
       - "docker-compose.yml"
       - "services/obsidian-api/**"
-      - "scripts/test-livesync.sh"
+      - ".github/scripts/test-livesync.sh"
       - ".github/workflows/livesync.yml"
   push:
     branches: [main]
@@ -31,4 +31,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Self-hosted LiveSync, end to end
-        run: sudo ./scripts/test-livesync.sh
+        run: sudo ./.github/scripts/test-livesync.sh

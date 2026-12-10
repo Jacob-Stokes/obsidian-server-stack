@@ -14,7 +14,7 @@
 #      80, an existing proxy)
 set -euo pipefail
 
-SRC="$(cd "$(dirname "$0")/.." && pwd)"
+SRC="$(cd "$(dirname "$0")/../.." && pwd)"
 WORK="$(mktemp -d)"
 STACK="$WORK/stack"
 DEVICE="$WORK/device"

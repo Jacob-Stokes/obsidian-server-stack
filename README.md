@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.gif">
-    <img src="assets/logo-light.gif" alt="Obsidian Server Stack logo" width="90">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.gif">
+    <img src="docs/assets/logo-light.gif" alt="Obsidian Server Stack logo" width="90">
   </picture>
 </p>
 
@@ -31,10 +31,10 @@ cd obsidian-server-stack
 ./install.sh
 ```
 
-The installer asks how you sync your first vault. If you pick self-hosted LiveSync, it gives you a Setup URI to open on your other devices. Use `obsidian-stack` to add more vaults later. If you already manage your own Compose files, start with the [example compose.yml](examples/compose.yml) and the [Compose guide](https://jacob-stokes.github.io/obsidian-server-stack/compose/).
+The installer asks how you sync your first vault. If you pick self-hosted LiveSync, it gives you a Setup URI to open on your other devices. Use `obsidian-stack` to add more vaults later. If you already manage your own Compose files, start with the [example compose.yml](docs/compose.example.yml) and the [Compose guide](https://jacob-stokes.github.io/obsidian-server-stack/compose/).
 
 <p align="center">
-  <img src="assets/installer-preview.gif" alt="Obsidian installer starting services and selecting a sync method for a demo vault" width="720">
+  <img src="docs/assets/installer-preview.gif" alt="Obsidian installer starting services and selecting a sync method for a demo vault" width="720">
 </p>
 
 ## Connect an MCP client

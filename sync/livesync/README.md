@@ -24,4 +24,4 @@ After importing, the worker switches its own copy to LiveSync mode (continuous r
 
 ## Version
 
-The client is built from a pinned LiveSync release's source (`build:` in `vault.yml`), at the same release as the Setup URI generator in `obsidian-stack`, so the server can read whatever database format that release's plugin writes. Renovate (`renovate.json`) proposes each new release; `scripts/test-livesync.sh` tests it. After an update the worker is set up again from the vault's own Setup URI, because a newer client may not load an older one's settings.
+The client is built from a pinned LiveSync release's source (`build:` in `vault.yml`), at the same release as the Setup URI generator in `obsidian-stack`, so the server can read whatever database format that release's plugin writes. Renovate (`.github/renovate.json`) proposes each new release; `.github/scripts/test-livesync.sh` tests it. After an update the worker is set up again from the vault's own Setup URI, because a newer client may not load an older one's settings.

@@ -76,7 +76,7 @@ jobs:
             upgrade a vault's database past what an older server client reads, which is why the stack follows
             each release.
 
-            The end-to-end LiveSync test (scripts/test-livesync.sh, the "livesync" workflow) on this pull
+            The end-to-end LiveSync test (.github/scripts/test-livesync.sh, the "livesync" workflow) on this pull
             request finished with: ${{ steps.pr.outputs.result }}.
 
             1. Read the diff (gh pr diff ${{ steps.pr.outputs.number }}) to get the old and new versions.
