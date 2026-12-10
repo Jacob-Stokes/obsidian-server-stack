@@ -42,7 +42,7 @@ function backend(t: test.TestContext) {
 test("one MCP inventory offers vault selection on every content tool", async (t) => {
   const { connections } = backend(t);
   const tools = obsidianTools(connections);
-  assert.equal(new Set(tools.map((tool) => tool.def.name)).size, 30);
+  assert.equal(new Set(tools.map((tool) => tool.def.name)).size, 31);
   assert.equal(tools.filter((tool) => tool.def.name === "obsidian_list_vaults").length, 1);
   for (const tool of tools) {
     if (tool.def.name === "obsidian_list_vaults" || tool.def.name.startsWith("obsidian_stack_")) continue;
@@ -176,4 +176,8 @@ test("stack tools reach the manager with its token, and refuse when it's off", a
   ]);
   assert.equal(vaults.def.inputSchema.safeParse({ action: "remove", vault_id: "../etc" }).success, false);
   assert.equal(vaults.def.inputSchema.safeParse({ action: "add", name: "X", source: "existing-livesync" }).success, false);
+  const livesync = tools.find((tool) => tool.def.name === "obsidian_stack_livesync")!;
+  assert.equal(livesync.def.inputSchema.safeParse({ action: "set", version: "1.0.54" }).success, true);
+  assert.equal(livesync.def.inputSchema.safeParse({ action: "set", version: "latest" }).success, true);
+  assert.equal(livesync.def.inputSchema.safeParse({ action: "set", version: "1.0; rm -rf /" }).success, false);
 });

@@ -9,11 +9,16 @@ const VaultId = z
   .regex(/^[a-z][a-z0-9-]{0,62}$/)
   .describe("Vault id, from obsidian_stack_status or obsidian_list_vaults.");
 
+const LivesyncRelease = z
+  .string()
+  .regex(/^(tested|latest|[0-9]+\.[0-9]+\.[0-9]+)$/)
+  .describe("tested (passed this stack's sync test), latest (newest stable release, looked up again on each update) or a release number such as 1.0.54.");
+
 export const StackStatusInput = z.object({});
 export const STACK_STATUS_TOOL = {
   name: "obsidian_stack_status",
   description:
-    "Overview of this Obsidian server stack: the MCP and core containers, and every vault with its sync source, sync container state, note count and whether the Obsidian app runs for it.",
+    "Overview of this Obsidian server stack: the MCP and core containers, the LiveSync release the server runs, and every vault with its sync source, sync container state, note count and whether the Obsidian app runs for it.",
   inputSchema: StackStatusInput,
 };
 
@@ -31,6 +36,9 @@ export const StackVaultsInput = z.discriminatedUnion("action", [
       .max(300)
       .optional()
       .describe("livesync only: the address devices use to reach CouchDB, e.g. https://couchdb.example.com (phones need https). Needed for the first self-hosted LiveSync vault."),
+    livesync_version: LivesyncRelease.optional().describe(
+      "livesync only: the LiveSync release the server runs, if none has been chosen yet (the first LiveSync vault). Default tested. Later changes: obsidian_stack_livesync."
+    ),
     git_repo: z.string().max(300).optional().describe("git only: the repository URL, e.g. git@github.com:you/vault.git."),
     official_vault: z.string().max(120).optional().describe("official only: the vault's name on the Obsidian Sync account, if it has several."),
     app: z.boolean().optional().describe("Also run the Obsidian app for it (about 350 MB of RAM). Default false."),
@@ -65,6 +73,12 @@ export const StackAppInput = z.object({
     .boolean()
     .optional()
     .describe("enable: also turn off restricted mode, so community plugins in the vault run on the server. Default false."),
+  settings_sync: z
+    .boolean()
+    .optional()
+    .describe(
+      "enable, Official Sync vaults only: also sync plugins and their settings, theme and hotkeys with the other devices, so the server's app runs the same plugins. Two-way: plugin changes made on the server reach the devices. Plugins stay read-only for AI tools. Default false."
+    ),
 });
 export const STACK_APP_TOOL = {
   name: "obsidian_stack_app",
@@ -88,12 +102,24 @@ export const STACK_SETUP_URI_TOOL = {
   inputSchema: StackSetupUriInput,
 };
 
+export const StackLivesyncInput = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("show") }),
+  z.object({ action: z.literal("set"), version: LivesyncRelease }),
+]);
+export const STACK_LIVESYNC_TOOL = {
+  name: "obsidian_stack_livesync",
+  description:
+    "The LiveSync release this server runs for self-hosted LiveSync vaults. show: the current choice, the release it resolves to, the tested release and the newest one. set: change it; the client is rebuilt (about a minute) and each self-hosted vault's server copy is set up again from its own Setup URI. The server's release must be the same as the devices' plugin or newer, or it may not read the vault; prefer tested unless devices need a newer one. A release that doesn't exist or doesn't build is refused, and the previous choice stays.",
+  inputSchema: StackLivesyncInput,
+};
+
 export const STACK_TOOLS = [
   STACK_STATUS_TOOL.name,
   STACK_VAULTS_TOOL.name,
   STACK_SYNC_TOOL.name,
   STACK_APP_TOOL.name,
   STACK_SETUP_URI_TOOL.name,
+  STACK_LIVESYNC_TOOL.name,
 ];
 
 export function managerConfigured(): boolean {
@@ -126,3 +152,4 @@ export const handleStackVaults = (i: z.infer<typeof StackVaultsInput>) => call("
 export const handleStackSync = (i: z.infer<typeof StackSyncInput>) => call("/sync", i);
 export const handleStackApp = (i: z.infer<typeof StackAppInput>) => call("/app", i);
 export const handleStackSetupUri = (i: z.infer<typeof StackSetupUriInput>) => call("/setup_uri", i);
+export const handleStackLivesync = (i: z.infer<typeof StackLivesyncInput>) => call("/livesync", i);

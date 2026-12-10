@@ -68,16 +68,19 @@ import {
 } from "./tools/notes.js";
 import {
   handleStackApp,
+  handleStackLivesync,
   handleStackSetupUri,
   handleStackStatus,
   handleStackSync,
   handleStackVaults,
   STACK_APP_TOOL,
+  STACK_LIVESYNC_TOOL,
   STACK_SETUP_URI_TOOL,
   STACK_STATUS_TOOL,
   STACK_SYNC_TOOL,
   STACK_VAULTS_TOOL,
   StackAppInput,
+  StackLivesyncInput,
   StackSetupUriInput,
   StackStatusInput,
   StackSyncInput,
@@ -258,6 +261,10 @@ export function obsidianTools(connections: VaultConnections): ToolRegistration[]
     {
       def: { ...STACK_SETUP_URI_TOOL, inputSchema: StackSetupUriInput, annotations: READ_ONLY },
       handler: async (i) => handleStackSetupUri(i)
+    },
+    {
+      def: { ...STACK_LIVESYNC_TOOL, inputSchema: StackLivesyncInput, annotations: { ...MUTATING, openWorldHint: true } },
+      handler: async (i) => handleStackLivesync(i)
     }
   ];
 }

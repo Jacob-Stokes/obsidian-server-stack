@@ -1879,7 +1879,9 @@ status_json() {
     "$(json_str "$ROOT")" "$(json_str "$P")" "$(json_str "http://localhost:${MCP_PORT:-7002}/mcp")" "$mcp"
   container_json "$(ours core | grep -x "${P}obsidian-api" || true)"; printf ',"mcp":'
   container_json "$(ours core | grep -x "${P}obsidian-mcp" || true)"; printf ',"couchdb":'
-  container_json "$(ours couchdb | head -1)"; printf '},"vaults":'
+  container_json "$(ours couchdb | head -1)"
+  printf '},"livesync":{"release":%s,"version":%s,"tested":%s},"vaults":' \
+    "$(json_str "${LIVESYNC_RELEASE:-tested}")" "$(json_str "$(livesync_version)")" "$(json_str "$LIVESYNC_VERSION")"
   vaults_json
   printf '}\n'
 }
@@ -2287,6 +2289,12 @@ cmd_livesync() {
   [ "$sub" = version ] || die "usage: $ME livesync version [tested|latest|X.Y.Z]"
   if [ -z "$want" ]; then
     newest="$(livesync_newest)"
+    if [ -n "$JSON" ]; then
+      printf '{"release":%s,"version":%s,"tested":%s,"newest":%s}\n' \
+        "$(json_str "${LIVESYNC_RELEASE:-tested}")" "$(json_str "$(livesync_version)")" \
+        "$(json_str "$LIVESYNC_VERSION")" "$( [ -n "$newest" ] && json_str "$newest" || echo null)"
+      return 0
+    fi
     printf '  %-10s %s (%s)\n' "Release" "${LIVESYNC_RELEASE:-tested}" "$(livesync_version)"
     printf '  %-10s %s\n' "Tested" "$LIVESYNC_VERSION"
     [ -n "$newest" ] || newest="not found (GitHub unreachable)"

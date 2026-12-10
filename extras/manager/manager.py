@@ -28,6 +28,7 @@ VAULT_ID = re.compile(r"^[a-z][a-z0-9-]{0,62}$")
 URL = re.compile(r"^https?://[A-Za-z0-9.\-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~/%\-]*)?$")
 GIT_REPO = re.compile(r"^(?:[A-Za-z0-9._\-]+@[A-Za-z0-9.\-]+:|https://|ssh://)[A-Za-z0-9._~/%@:+\-]+$")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+LIVESYNC_RELEASE = re.compile(r"^(tested|latest|[0-9]+\.[0-9]+\.[0-9]+)$")
 # Sources a vault can be added with from here. "existing-livesync" needs a
 # Setup URI and passphrase from another setup, which belong at the
 # terminal, not in a conversation; Official Sync only with an account
@@ -101,6 +102,8 @@ def vaults(body):
             raise Refused("source must be livesync, official, git or none (an existing LiveSync server is added at the terminal)")
         args = ["add", "--name", name, "--source", source, "--app", flag(body, "app")]
         if source == "livesync":
+            if body.get("livesync_version") is not None:
+                args += ["--livesync-version", livesync_release(body.get("livesync_version"))]
             url = body.get("device_url")
             if url is not None:
                 if not isinstance(url, str) or not URL.match(url):
@@ -167,12 +170,29 @@ def app(body):
     vid = vault_id(body)
     action = body.get("action")
     if action == "enable":
-        out = run("app", "enable", vid, "--plugins", flag(body, "plugins"))
+        out = run("app", "enable", vid, "--plugins", flag(body, "plugins"),
+                  "--settings-sync", flag(body, "settings_sync"))
         return {"enabled": vault_entry(vid), "output": tail(out, 6)}
     if action == "disable":
         run("app", "disable", vid, timeout=300)
         return {"disabled": vid}
     raise Refused("action must be enable or disable")
+
+
+def livesync_release(v):
+    if not isinstance(v, str) or not LIVESYNC_RELEASE.match(v.strip().lower().lstrip("v")):
+        raise Refused("livesync_version must be tested, latest or a release number such as 1.0.54")
+    return v.strip().lower().lstrip("v")
+
+
+def livesync(body):
+    action = body.get("action", "show")
+    if action == "show":
+        return run_json("livesync", "version")
+    if action == "set":
+        out = run("livesync", "version", livesync_release(body.get("version")))
+        return {**run_json("livesync", "version"), "output": tail(out, 8)}
+    raise Refused("action must be show or set")
 
 
 def setup_uri(body):
@@ -192,6 +212,7 @@ ROUTES = {
     "/sync": sync,
     "/app": app,
     "/setup_uri": setup_uri,
+    "/livesync": livesync,
 }
 
 
