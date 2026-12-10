@@ -15,13 +15,15 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Jacob-Stokes/obsidian-server-stack" alt="MIT license"></a>
 </p>
 
-Obsidian Server Stack keeps a synced copy of your vault on a Linux server. An MCP client can search your notes or edit a file while your laptop is asleep. When your laptop syncs again, the edit shows up in Obsidian.
+Obsidian Server Stack keeps a synced copy of your vault on a server. An MCP client can search your notes or edit a file while your laptop is asleep. When your laptop syncs again, the edit shows up in Obsidian.
 
 Each vault can use Obsidian Sync, Self-hosted LiveSync, or Git. You can keep several vaults on one server, even if they use different sync methods or accounts.
 
 ## Install
 
-On a Linux server with Docker and Compose 2.20 or later, run the installer:
+On an **Apple silicon Mac**, use Docker Desktop and the manual Compose setup. We tested reading and writing notes over MCP and syncing them both ways with Git. The Official Obsidian Sync client started, but we didn't sign in or sync a hosted vault. [Mac test details and Compose setup](https://jacob-stokes.github.io/obsidian-server-stack/compose/#running-on-macos)
+
+On **Linux**, you can use the installer with Docker and Compose 2.20 or later.
 
 ```bash
 git clone https://github.com/Jacob-Stokes/obsidian-server-stack.git

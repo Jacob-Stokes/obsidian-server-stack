@@ -2,7 +2,7 @@
 
 ## Choose an install method
 
-Use the installer if you want it to set up sync and add vaults for you. If you maintain a Compose file for each service on your server, you can use the same containers in your own file.
+On Linux, the installer can set up sync and add vaults for you. On an Apple silicon Mac, use Docker Desktop and the [manual Compose setup](compose.md#running-on-macos). If you maintain a Compose file for each service on your server, you can use the same containers in your own file.
 
 | | [Installer](installer.md) | [Docker Compose](compose.md) |
 |---|---|---|

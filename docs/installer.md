@@ -1,12 +1,12 @@
 # Installer
 
+Requires Linux with Docker and Compose 2.20 or later, `openssl` and `curl`, plus `ssh-keygen` for git sync. Run as root or with sudo. On an Apple silicon Mac, follow the [Docker Desktop and Compose instructions](compose.md#running-on-macos).
+
 ```bash
 git clone https://github.com/Jacob-Stokes/obsidian-server-stack.git
 cd obsidian-server-stack
 ./install.sh
 ```
-
-Requires Linux with Docker and Compose 2.20 or later, `openssl` and `curl`, plus `ssh-keygen` for git sync. Run as root or with sudo.
 
 The installer generates secrets, starts the core containers, adds a first vault, and offers to put an `obsidian-stack` command on the PATH for managing the install afterwards. Once finished, the MCP endpoint is at `http://localhost:7002/mcp`, with its bearer token in `.env`.
 
