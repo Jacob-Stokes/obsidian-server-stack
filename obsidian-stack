@@ -1787,7 +1787,7 @@ cmd_install() {
   load_env
 
   # Catch a name collision before docker does. A container is ours if it
-  # carries our STACK_ID label (or, from before labels, our compose project);
+  # carries this install's STACK_ID label (or, from before labels, its compose project);
   # anything else with the same name belongs to something else.
   local foreign="" n owner project
   for n in "${P}obsidian-api" "${P}obsidian-mcp"; do

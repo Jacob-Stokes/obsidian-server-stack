@@ -21,9 +21,7 @@ Each vault can use Obsidian Sync, Self-hosted LiveSync, or Git. You can keep sev
 
 ## Install
 
-On an **Apple silicon Mac**, use Docker Desktop and the manual Compose setup. We tested reading and writing notes over MCP and syncing them both ways with Git. The Official Obsidian Sync client started, but we didn't sign in or sync a hosted vault. [Mac test details and Compose setup](https://jacob-stokes.github.io/obsidian-server-stack/compose/#running-on-macos)
-
-On **Linux**, you can use the installer with Docker and Compose 2.20 or later.
+The installer needs Docker with Compose 2.20 or later.
 
 ```bash
 git clone https://github.com/Jacob-Stokes/obsidian-server-stack.git

@@ -4,13 +4,13 @@ Docker Compose builds the services from this repository. You manage the vaults i
 
 ## Running on macOS
 
-On an Apple silicon Mac, start Docker Desktop and follow the Compose instructions below. We tested the v0.2.0 images on a MacBook Pro running macOS 27.2.1 with Compose 5.5.1. Docker built the API, MCP server and Official Sync client as `linux/arm64` images.
+On an Apple silicon Mac, start Docker Desktop and follow the Compose instructions below. The v0.2.0 images were tested on macOS 27.2.1 with Compose 5.5.1, where Docker builds the API, MCP server and Official Sync client as `linux/arm64` images.
 
-| What we tried | What happened |
+| Tested | Result |
 |---|---|
 | Read and write over MCP | An authenticated MCP client created a note in a disposable vault and read its contents back. |
-| Git sync | We added the Git worker to the example and pointed it at a temporary local repository. The note written through MCP reached the repository. We then pushed a second note from a separate clone and read it through MCP. |
-| Official Obsidian Sync | The headless client launched. We stopped at the sign-in requirement, so syncing with an Obsidian account is still unverified on macOS. |
+| Git sync | With the Git worker added to the example and pointed at a temporary local repository, a note written through MCP reached the repository, and a note pushed from a separate clone could be read through MCP. |
+| Official Obsidian Sync | The headless client starts. Signing in and syncing with an Obsidian account weren't tested on macOS. |
 
 The test covered manual Compose on Apple silicon. Intel Macs, the native installer, Self-hosted LiveSync and the optional app and manager were outside its scope.
 

@@ -678,7 +678,7 @@ export function createVaultApi(VAULT_PATH, expectedKey = apiKey, scope = "") {
           const stat = fs.statSync(abs);
           if (stat.isDirectory()) return { path: p, error: "is a directory" };
           if (format === "base64") {
-            // base64 + frontmatterOnly is a weird combo; we just read the
+            // base64 + frontmatterOnly is a weird combo; this just reads the
             // full bytes — frontmatterOnly only makes sense for utf-8.
             const buf = fs.readFileSync(abs);
             return {

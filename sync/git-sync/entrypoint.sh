@@ -37,7 +37,7 @@ if [ ! -d "$VAULT/.git" ]; then
   else
     log "cloning $GIT_REPO_URL"
     if ! git clone -q --branch "$BRANCH" "$GIT_REPO_URL" "$VAULT" 2>/dev/null; then
-      # Either the remote is empty (no branch yet) or we can't reach it yet
+      # Either the remote is empty (no branch yet) or it can't be reached yet
       # (e.g. deploy key not added). Start a fresh repo pointing at it — once
       # access works, the loop merges whatever the remote has, nothing lost.
       log "couldn't clone (empty repo, or no access yet — check the deploy key) — starting fresh and retrying"
@@ -73,7 +73,7 @@ while true; do
     fi
   fi
 
-  # Push if we have commits the remote doesn't (or the remote branch doesn't exist yet).
+  # Push if there are local commits the remote doesn't have (or the remote branch doesn't exist yet).
   if [ -n "$(git rev-list "origin/$BRANCH..HEAD" 2>/dev/null || git rev-list HEAD 2>/dev/null || true)" ]; then
     if git push -q origin "HEAD:$BRANCH" 2>/dev/null; then
       log "pushed"
