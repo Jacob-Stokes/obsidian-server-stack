@@ -11,26 +11,34 @@ import { BULK_TOOL, BulkInput } from "./bulk.js";
 import { DAILY_TOOL, DailyInput } from "./daily.js";
 import { ATTACHMENTS_TOOL, AttachmentsInput } from "./attachments.js";
 import { STATUS_TOOL, StatusInput } from "./status.js";
+import { GREP_TOOL, GrepInput } from "./grep.js";
 
 const focused = [
   [GET_NOTE_TOOL, GetNoteInput], [LIST_NOTES_TOOL, ListNotesInput], [SEARCH_NOTES_TOOL, SearchNotesInput],
   [WRITE_NOTE_TOOL, WriteNoteInput], [APPEND_NOTE_TOOL, AppendNoteInput], [PATCH_NOTE_TOOL, PatchNoteInput],
   [REPLACE_NOTE_TOOL, ReplaceNoteInput], [MOVE_NOTE_TOOL, MoveNoteInput], [DELETE_NOTE_TOOL, DeleteNoteInput],
   [FRONTMATTER_TOOL, FrontmatterInput], [TAGS_TOOL, TagsInput], [LINKS_TOOL, LinksInput],
-  [BULK_TOOL, BulkInput], [DAILY_TOOL, DailyInput], [ATTACHMENTS_TOOL, AttachmentsInput], [STATUS_TOOL, StatusInput],
+  [BULK_TOOL, BulkInput], [DAILY_TOOL, DailyInput], [ATTACHMENTS_TOOL, AttachmentsInput], [STATUS_TOOL, StatusInput], [GREP_TOOL, GrepInput],
 ] as const;
 
 test("focused tool names are unique and every contract emits an object schema", () => {
   const names = focused.map(([tool]) => tool.name);
   assert.equal(new Set(names).size, names.length);
-  assert.equal(names.length, 16);
+  assert.equal(names.length, 17);
   for (const [tool, schema] of focused) {
     assert.match(tool.name, /^obsidian_[a-z_]+$/);
     assert.ok(tool.description.length > 40);
     const json = zodToJsonSchema(schema);
     assert.equal(json.type, "object", tool.name);
     assert.equal(json.additionalProperties, false, tool.name);
+    // Length/regex limits stay server-side (zod) rather than in every prompt.
+    assert.doesNotMatch(JSON.stringify(json), /"(minLength|maxLength|minItems)"|"pattern":"/, tool.name);
   }
+});
+
+test("schema limits left out of the JSON schema are still enforced", () => {
+  assert.throws(() => GetNoteInput.parse({ path: "" }));
+  assert.throws(() => WriteNoteInput.parse({ path: "A.md", content: "x", expected_hash: "nothex" }));
 });
 
 test("destructive contracts keep safe defaults", () => {

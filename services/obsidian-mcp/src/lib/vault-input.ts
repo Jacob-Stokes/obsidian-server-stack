@@ -7,7 +7,7 @@ const VaultId = z
   .string()
   .regex(/^[a-z][a-z0-9-]{0,62}$/)
   .optional()
-  .describe("Vault id from obsidian_list_vaults. May be omitted when the server has exactly one vault.");
+  .describe("Vault id (obsidian_list_vaults). Omit when there is one vault.");
 
 export function withVaultId(schema: z.AnyZodObject | z.ZodDiscriminatedUnion<string, any>): z.ZodTypeAny {
   if (schema instanceof z.ZodObject) return schema.extend({ vault_id: VaultId });

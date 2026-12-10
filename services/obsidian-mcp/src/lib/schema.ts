@@ -5,6 +5,11 @@
 // into a single object with the discriminator as a required enum and all
 // other fields optional. Runtime zod validation still enforces correct
 // action→field combinations, so type safety is preserved.
+//
+// String length and regex checks and array minimums are not emitted: they
+// cost tokens on every model turn, and zod still enforces them, returning a
+// clear error if a call breaks one. Array maximums (batch limits), number
+// bounds, enums, defaults and descriptions are kept because they guide calls.
 
 import type { z } from "zod";
 
@@ -66,7 +71,6 @@ export function zodToJsonSchema(schema: z.ZodType): any {
   if (def.typeName === "ZodUnion") return zodToJsonSchema(def.options[0]);
   if (def.typeName === "ZodArray") {
     const out: any = { type: "array", items: zodToJsonSchema(def.type) };
-    if (def.minLength?.value !== undefined) out.minItems = def.minLength.value;
     if (def.maxLength?.value !== undefined) out.maxItems = def.maxLength.value;
     if (def.description) out.description = def.description;
     return out;
@@ -85,11 +89,6 @@ export function zodToJsonSchema(schema: z.ZodType): any {
 
   if (def.typeName === "ZodString") {
     const s: any = { type: "string" };
-    for (const check of def.checks ?? []) {
-      if (check.kind === "min") s.minLength = check.value;
-      if (check.kind === "max") s.maxLength = check.value;
-      if (check.kind === "regex") s.pattern = check.regex.source;
-    }
     if (def.description) s.description = def.description;
     return s;
   }

@@ -23,14 +23,14 @@ async function main() {
   const tools = await client.listTools();
   console.log(`✓ tools: ${tools.tools.map((t) => t.name).join(", ")}`);
 
-  // 1. Folders — list vault root
-  console.log("\n--- obsidian_folders { list, '' (vault root) } ---");
-  const fList = await client.callTool({ name: "obsidian_folders", arguments: { action: "list", path: "" } });
+  // 1. List the vault root
+  console.log("\n--- obsidian_list_notes { path: '', recursive: false } ---");
+  const fList = await client.callTool({ name: "obsidian_list_notes", arguments: { path: "", recursive: false } });
   console.log(truncate(text(fList), 400));
 
-  // 2. Files — read Home.md
-  console.log("\n--- obsidian_files { read, Home.md } ---");
-  const read = await client.callTool({ name: "obsidian_files", arguments: { action: "read", path: "Home.md" } });
+  // 2. Read Home.md
+  console.log("\n--- obsidian_get_note { Home.md } ---");
+  const read = await client.callTool({ name: "obsidian_get_note", arguments: { path: "Home.md" } });
   console.log(truncate(text(read), 500));
 
   // 3. Daily — latest 3
@@ -45,21 +45,21 @@ async function main() {
 
   // 5. Write — PoC note to Scratch/
   const probePath = `Scratch/mcp-poc-${Date.now()}.md`;
-  console.log(`\n--- obsidian_files { write, ${probePath} } ---`);
+  console.log(`\n--- obsidian_write_note { ${probePath} } ---`);
   const write = await client.callTool({
-    name: "obsidian_files",
-    arguments: { action: "write", path: probePath, content: "# PoC\n\nWritten by obsidian-mcp test-client.\n" },
+    name: "obsidian_write_note",
+    arguments: { path: probePath, content: "# PoC\n\nWritten by obsidian-mcp test-client.\n" },
   });
   console.log(truncate(text(write), 300));
 
   // 6. Delete the probe
-  console.log(`\n--- obsidian_files { delete, ${probePath} } ---`);
-  const del = await client.callTool({ name: "obsidian_files", arguments: { action: "delete", path: probePath } });
+  console.log(`\n--- obsidian_delete_note { ${probePath} } ---`);
+  const del = await client.callTool({ name: "obsidian_delete_note", arguments: { path: probePath } });
   console.log(truncate(text(del), 200));
 
   // 7. Error path — bad input
-  console.log("\n--- obsidian_files { read } (missing path) — expect error ---");
-  const bad = await client.callTool({ name: "obsidian_files", arguments: { action: "read" } });
+  console.log("\n--- obsidian_get_note {} (missing path) — expect error ---");
+  const bad = await client.callTool({ name: "obsidian_get_note", arguments: {} });
   console.log(truncate(text(bad), 300));
 
   await client.close();
