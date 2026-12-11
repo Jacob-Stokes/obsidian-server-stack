@@ -1,5 +1,5 @@
 site_name: Obsidian Server Stack
-site_description: Obsidian vaults on a server, synced across devices and reachable over MCP.
+site_description: A self-hosted, headless Obsidian server. Your vaults run on your own machine, stay in sync with your devices, and are reachable by AI tools over MCP.
 site_url: https://jacob-stokes.github.io/obsidian-server-stack/
 repo_url: https://github.com/Jacob-Stokes/obsidian-server-stack
 repo_name: obsidian-server-stack

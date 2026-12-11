@@ -7,7 +7,7 @@
 
 <h1 align="center">Obsidian Server Stack</h1>
 
-<p align="center">An Obsidian vault on a server, synced across devices and reachable over MCP.</p>
+<p align="center">A self-hosted, headless Obsidian server. Your vaults run on your own machine, stay in sync with your devices, and are reachable by AI tools over MCP.</p>
 
 <p align="center">
   <a href="https://github.com/Jacob-Stokes/obsidian-server-stack/actions/workflows/build.yml"><img src="https://github.com/Jacob-Stokes/obsidian-server-stack/actions/workflows/build.yml/badge.svg" alt="Build status"></a>
