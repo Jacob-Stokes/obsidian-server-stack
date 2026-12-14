@@ -35,12 +35,13 @@ Every container, network and volume name starts with a prefix, `oss-` by default
 
 Multiple vaults and multiple sync accounts fit in one install. A second, separate install is for vaults that need their own MCP endpoint and token, for example one set for one person or agent and another set for another, since a token sees every vault in its install. It's also a way to try a new version alongside a working one.
 
-Give the second install its own port before running `./install.sh`, and its own prefix when the installer asks (e.g. `oss2-`):
+Give the second install its own prefix when the installer asks (e.g. `oss2-`). If port 7002 is taken, the installer offers the next free port for the MCP; `--mcp-port` picks one, and `obsidian-stack config set MCP_PORT=…` changes it later.
 
 ```bash
-cp .env.example .env
-sed -i 's/^MCP_PORT=.*/MCP_PORT=7102/' .env
+./install.sh --prefix oss2- --mcp-port 7102
 ```
+
+`--set KEY=VALUE` sets any other of the install's settings up front, e.g. `--set OBSIDIAN_TIMEZONE=Europe/London` ([Settings](managing.md#settings)).
 
 Its containers and networks get the prefix, and its command is named after it, e.g. `obsidian-stack-oss2`. If both use self-hosted LiveSync, the second also needs a different `COUCHDB_PORT` in `sync/couchdb/.env`.
 
