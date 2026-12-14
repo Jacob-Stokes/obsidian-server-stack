@@ -317,6 +317,7 @@ Without questions: --yes answers every question with its default, and
 these options answer specific ones:
   --name NAME  --prefix PREFIX|none (first install only)
   --mcp-port N (default 7002; the next free one if taken)
+  --couchdb-port N (self-hosted LiveSync; default 5984, the next free one if taken)
   --set KEY=VALUE  any other .env setting (see: config), e.g. OBSIDIAN_TIMEZONE
   --source livesync|existing-livesync|official|git|none
   --device-url URL  --git-repo URL  --official-vault NAME  --reuse-login yes|no
@@ -631,6 +632,29 @@ new_state() {
   set_env "$f" STATE_DIR "$ROOT/state/$id"
 }
 
+# CouchDB's port, before it first starts: --couchdb-port, else the one in
+# sync/couchdb/.env (5984), unless something already listens there (another
+# install's CouchDB, say), when it offers the next free one. Devices' address
+# is chosen after this, so it gets the port chosen here.
+choose_couchdb_port() {
+  local bind port addr="" want="${PRESET[couchdb-port]:-}" a
+  [ "$(docker container inspect -f '{{.State.Running}}' "${P}obsidian-couchdb" 2>/dev/null)" = true ] && [ -z "$want" ] && return 0
+  bind="$(couch_get COUCHDB_PORT)"; bind="${bind:-127.0.0.1:5984}"
+  port="${bind##*:}"; [[ "$bind" == *:* ]] && addr="${bind%:*}:"
+  if [ -n "$want" ]; then
+    [ "$want" = "$port" ] && return 0
+    cfg_port_ok "$want" "" || die "pick another --couchdb-port"
+  else
+    port_taken "$port" || return 0
+    want="$(next_free_port "$port")"
+    warn "Port $port is already in use on this machine"
+    ask "Port for CouchDB [$want]: " a couchdb-port
+    if [ -n "$a" ]; then cfg_port_ok "$a" "" || die "pick another port: --couchdb-port N"; want="$a"; fi
+  fi
+  couch_set COUCHDB_PORT "$addr$want"
+  ok "CouchDB port: $want"
+}
+
 ensure_livesync_network() {
   docker network inspect "${P}obsidian-livesync" >/dev/null 2>&1 \
     || docker network create "${P}obsidian-livesync" >/dev/null
@@ -650,6 +674,7 @@ ensure_couchdb() {
       ok "Generated the CouchDB password ${C_DIM}(sync/couchdb/.env)${C_0}"
     fi
   )
+  choose_couchdb_port
   ensure_livesync_network
   mkdir -p state/couchdb/data
   write_compose
@@ -2669,7 +2694,8 @@ cfg_check() {
   case "$kind" in
     int) [[ "$v" =~ ^[1-9][0-9]*$ ]] || { warn "$key takes a whole number"; return 1; } ;;
     port) cfg_port_ok "$v" "$4" ;;
-    bind) [[ "$v" =~ ^(([0-9]{1,3}\.){3}[0-9]{1,3}:)?[0-9]{1,5}$ ]] || { warn "$key takes [address:]port, e.g. 127.0.0.1:5984"; return 1; } ;;
+    bind) [[ "$v" =~ ^(([0-9]{1,3}\.){3}[0-9]{1,3}:)?[0-9]{1,5}$ ]] || { warn "$key takes [address:]port, e.g. 127.0.0.1:5984"; return 1; }
+          cfg_port_ok "${v##*:}" "${4##*:}" ;;
     tz) [[ "$v" =~ ^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$ ]] && { [ ! -d /usr/share/zoneinfo ] || [ -f "/usr/share/zoneinfo/$v" ]; } \
           || { warn "$key takes a time zone name such as Europe/London"; return 1; } ;;
     url) [[ "$v" =~ ^https?://[^[:space:]]+$ ]] || { warn "$key takes an http:// or https:// address"; return 1; } ;;
@@ -2879,7 +2905,7 @@ parse_opts() {
       --json) JSON=1 ;;
       --show-secret) PRESET[show-secret]=1 ;;
       --set) [ $# -ge 2 ] || die "--set needs KEY=VALUE"; SETS+=("$2"); shift ;;
-      --name|--prefix|--source|--device-url|--app|--app-port|--ui|--ignis-port|--mcp-port|--vault|--plugins|--settings-sync|--plugin-changes|--git-repo|--official-vault|--reuse-login|--tail|--https|--livesync-version|--domain|--acme-email|--ts-hostname|--tailscale-serve)
+      --name|--prefix|--source|--device-url|--app|--app-port|--ui|--ignis-port|--mcp-port|--couchdb-port|--vault|--plugins|--settings-sync|--plugin-changes|--git-repo|--official-vault|--reuse-login|--tail|--https|--livesync-version|--domain|--acme-email|--ts-hostname|--tailscale-serve)
         [ $# -ge 2 ] || die "$1 needs a value"
         key="${1#--}"; val="$2"
         case "$key" in
