@@ -285,10 +285,13 @@ Usage: obsidian-stack [--dir PATH] [command]
                       (--url: change the address devices connect to)
   livesync version [tested|latest|X.Y.Z]
                       the LiveSync release this server runs (no value: show it)
-  logs TARGET [-f]    logs for a vault id, app:ID, or api | mcp | couchdb
-  restart TARGET      restart a vault's sync, app:ID, api | mcp | couchdb, or all
-  app [status]        optional Obsidian app add-on, per vault:
-  app enable|disable ID
+  logs TARGET [-f]    logs for a vault id, app:ID, ignis:ID, or api | mcp | couchdb
+  restart TARGET      restart a vault's sync, app:ID, ignis:ID, api | mcp | couchdb, or all
+  app [status]        optional Obsidian in a browser, per vault:
+  app enable ID [--ui desktop|ignis|both]
+                      desktop: the desktop app (browser tab and AI app tools)
+                      ignis: Obsidian as a light web app, no AI app tools
+  app disable ID [--ui desktop|ignis]  (no --ui: both)
   app run ID COMMAND  run an Obsidian CLI command in a vault's app
   update              git pull, rebuild and restart everything
   uninstall [--yes]   remove this install's containers, images and command;
@@ -309,7 +312,8 @@ these options answer specific ones:
   --name NAME  --prefix PREFIX|none (first install only)
   --source livesync|existing-livesync|official|git|none
   --device-url URL  --git-repo URL  --official-vault NAME  --reuse-login yes|no
-  --app yes|no  --app-port N  --plugins yes|no (restricted mode off)
+  --app yes|no  --ui desktop|ignis|both  --app-port N  --ignis-port N
+  --plugins yes|no (restricted mode off)
   --settings-sync yes|no  --plugin-changes yes|no
   --livesync-version tested|latest|X.Y.Z (default tested)
 Secrets come from the environment, never options: OBSIDIAN_VAULT_PASSWORD,
@@ -520,6 +524,10 @@ write_compose() {
     [ -f "state/$id/app.env" ] || continue
     app_runtime_env "$id"
     services+="  # $id: the Obsidian app"$'\n'"$(render extras/obsidian-app/vault.yml "$id" "$(app_env "$id" APP_PORT)")"$'\n'
+  done
+  for id in $(cut -f1 <<< "$list"); do
+    ignis_on "$id" || continue
+    services+="  # $id: Ignis (Obsidian as a web app)"$'\n'"$(render extras/ignis/vault.yml "$id" "$(ignis_env "$id" IGNIS_PORT)" | sed "s|@ORIGINS@|$(ignis_origins "$id")|")"$'\n'
   done
   manager_on && services+="  # the manager add-on"$'\n'"$(render extras/manager/service.yml "")"$'\n'
   [ -n "$couch" ] && [ -n "$(couchdb_env COUCHDB_PASSWORD 2>/dev/null)" ] || couch=""
@@ -1410,14 +1418,16 @@ EOF
   local app
   say "Obsidian app ${C_DIM}(optional)${C_0}"
   para <<EOF
-Everything so far works on plain files. The full Obsidian app, running on
-this server, adds what only Obsidian can do: AI tools can run community
-plugins (Templater, Linter…), query Bases, find broken links and take
-screenshots of notes, and the vault opens in a browser tab.
-${C_DIM}About 350 MB of RAM and a 1.3 GB download. More: "Obsidian app" in README.md${C_0}
+Everything so far works on plain files. Obsidian itself can be added, in
+one of two forms (or both). The desktop app, running on this server, adds
+what only Obsidian can do: AI tools can run community plugins (Templater,
+Linter…), query Bases, find broken links and take screenshots of notes,
+and the vault opens in a browser tab. Ignis is lighter: Obsidian as a web
+app in the browser, for you to use, without those AI tools.
+${C_DIM}Desktop app: about 350 MB of RAM and a 1.3 GB download. More: "Obsidian app" in README.md${C_0}
 EOF
   echo
-  ask "Add the Obsidian app for '$name'? [y/N] " app app
+  ask "Add Obsidian for '$name'? [y/N] " app app
   case "$app" in
     [yY]*) app_enable "$id" ;;
     *) info "Skipped. Later: $ME app enable $id" ;;
@@ -1432,7 +1442,7 @@ remove_vault() {
   ask "Remove '$id' from the stack? Its files stay in vaults/$id/. [y/N] " confirm confirm
   case "$confirm" in [yY]*) ;; *) info "Kept it."; return ;; esac
   sync_rm "$id" fresh
-  dc rm -sf "$id-app" >/dev/null 2>&1 || true
+  dc rm -sf "$id-app" "$id-ignis" "$id-ignis-login" >/dev/null 2>&1 || true
   reg remove "$id"
   write_compose
   # anything the vault alone needed (CouchDB, with no self-hosted LiveSync
@@ -1485,6 +1495,12 @@ ensure_all_up() {
     step "Obsidian app for '$id'" dc --progress plain up -d --force-recreate "$id-app" \
       || warn "The Obsidian app for '$id' didn't start; see above"
   done
+  for id in $(reg list | cut -f1); do
+    ignis_on "$id" || continue
+    ignis_login "$id"
+    step "Ignis for '$id'" dc --progress plain up -d --force-recreate "$id-ignis" "$id-ignis-login" \
+      || warn "Ignis for '$id' didn't start; see above"
+  done
   if manager_on; then
     step "Manager" dc --progress plain up -d --build --force-recreate manager || warn "The manager didn't start; see above"
   fi
@@ -1519,7 +1535,7 @@ next_app_port() {
   local port=7300 used
   # ports this install's apps use, ports any container publishes (seen from
   # the manager add-on too, unlike ss), and ports host processes listen on
-  used="$(cat state/*/app.env 2>/dev/null | sed -n 's/^APP_PORT="\{0,1\}\([0-9]*\).*/\1/p'
+  used="$(cat state/*/app.env state/*/ignis.env 2>/dev/null | sed -n 's/^\(APP\|IGNIS\)_PORT="\{0,1\}\([0-9]*\).*/\2/p'
           docker ps --format '{{.Ports}}' 2>/dev/null | grep -oE ':[0-9]+->' | sed 's/[^0-9]//g'
           ss -ltn 2>/dev/null | awk 'NR > 1 {print $4}' | sed 's/.*://')"
   while grep -qx "$port" <<< "$used"; do
@@ -1530,10 +1546,35 @@ next_app_port() {
 
 vault_src() { reg list | awk -F'\t' -v i="$1" '$1==i { print $2 }'; }
 
+# app enable: the desktop app, Ignis, or both
 app_enable() {
-  local id="${1:-}" f port ans token_new="" cfg _
+  local id="${1:-}" ui
   [ -n "$id" ] || { interactive_only "which vault: give its id"; vault_rows; echo; ask "  Vault id: " id; }
   [ -n "$(vault_src "$id")" ] || die "no vault '$id'"
+  ui="${PRESET[ui]:-}"
+  if [ -z "$ui" ] && [ -z "$NONINTERACTIVE" ]; then
+    say "Obsidian for '$id': which form?"
+    para <<'EOF'
+  1  Desktop app: the full app on this server, in a browser tab (remote
+     desktop). AI tools can run plugins and commands, query Bases and take
+     screenshots. About 350 MB of RAM.
+  2  Ignis: Obsidian as a web app, running in your browser; feels native,
+     works on phones. No AI app tools. Light on the server.
+  3  Both: Ignis for you, the desktop app for the AI tools.
+EOF
+    echo
+    ask "Choose 1, 2 or 3 [1]: " ui
+    case "$ui" in 2) ui=ignis ;; 3) ui=both ;; *) ui=desktop ;; esac
+  fi
+  case "${ui:-desktop}" in
+    desktop) desktop_enable "$id" ;;
+    ignis) ignis_enable "$id" ;;
+    both) desktop_enable "$id"; ignis_enable "$id" ;;
+  esac
+}
+
+desktop_enable() {
+  local id="$1" f port ans token_new="" cfg _
   say "Setting up the Obsidian app for '$id'"
   info "It opens vaults/$id/ and doesn't sync by itself; the vault's own sync keeps it current."
 
@@ -1650,13 +1691,122 @@ app_show() {
 kv() { printf '    %s%-14s%s %s\n' "$C_DIM" "$1" "$C_0" "$2"; }
 
 app_disable() {
-  local id="${1:-}"
+  local id="${1:-}" ui="${PRESET[ui]:-}" did=""
   [ -n "$id" ] || { interactive_only "which vault: give its id"; ask "  Vault id: " id; }
-  app_on "$id" || { info "The app isn't enabled for '$id'."; return; }
-  dc rm -sf "$id-app" >/dev/null 2>&1 || true
-  reg set-app "$id" off
+  if [ "$ui" != ignis ] && app_on "$id"; then
+    dc rm -sf "$id-app" >/dev/null 2>&1 || true
+    reg set-app "$id" off
+    did=1
+    ok "Stopped the Obsidian app for '$id' ${C_DIM}(its settings stay in state/$id/app/)${C_0}"
+  fi
+  if [ "$ui" != desktop ] && ignis_on "$id"; then
+    dc rm -sf "$id-ignis" "$id-ignis-login" >/dev/null 2>&1 || true
+    set_env "state/$id/ignis.env" IGNIS_ENABLED off force
+    did=1
+    ok "Stopped Ignis for '$id' ${C_DIM}(its settings stay in state/$id/ignis/)${C_0}"
+  fi
+  [ -n "$did" ] || { info "Nothing to stop for '$id'."; return; }
   write_compose
-  ok "Stopped the Obsidian app for '$id' ${C_DIM}(its settings stay in state/$id/app/)${C_0}"
+}
+
+# --- Ignis add-on (extras/ignis) ---------------------------------------------
+#
+# Optional, per vault: Obsidian as a web app (https://github.com/Nystik-gh/ignis).
+# The browser tab runs Obsidian; Ignis on this server serves vaults/<id>/ to
+# it. Nothing runs Obsidian on the server, so the obsidian_app_* AI tools need
+# the desktop app (both can run). Ignis has no login: Caddy in front adds one.
+# Ignis's own sync options (Obsidian Sync in a tab, Headless Sync) stay off:
+# the vault's sync already keeps the folder current.
+
+ignis_env() { grep "^$2=" "state/$1/ignis.env" 2>/dev/null | cut -d= -f2- | tr -d '"'; }
+ignis_on() { [ "$(ignis_env "$1" IGNIS_ENABLED)" = on ]; }
+
+# the addresses pages may be served from (WS_ORIGINS): localhost, plus any in
+# IGNIS_ORIGINS, e.g. https://notes.example.com behind your own proxy
+ignis_origins() {
+  local port; port="$(ignis_env "$1" IGNIS_PORT)"
+  printf 'http://localhost:%s,http://127.0.0.1:%s%s' "$port" "$port" "$(ignis_env "$1" IGNIS_ORIGINS | sed 's/^./,&/')"
+}
+
+ignis_images() { awk '/^ *image:/ {print $2}' extras/ignis/vault.yml; }
+
+# Caddy's login in front of Ignis, rewritten when the password changes
+ignis_login() {
+  local id="$1" dir="state/$1/ignis/login" pw sum hash
+  pw="$(ignis_env "$id" IGNIS_PASSWORD)"
+  sum="$(printf '%s:%s' "$(ignis_env "$id" IGNIS_USER)" "$pw" | sha256sum | cut -c1-16)"
+  [ -f "$dir/Caddyfile" ] && [ "$(ignis_env "$id" IGNIS_LOGIN_SUM)" = "$sum" ] && return 0
+  hash="$(printf '%s' "$pw" | docker run -i --rm "$(ignis_images | grep caddy)" caddy hash-password 2>/dev/null | tail -1)"
+  [[ "$hash" == \$2* ]] || die "couldn't hash the Ignis password"
+  mkdir -p "$dir"
+  cat > "$dir/Caddyfile" <<EOF
+# Written by obsidian-stack from state/$id/ignis.env: the login in front of
+# this vault's Ignis. Change IGNIS_USER or IGNIS_PASSWORD there, then run
+# obsidian-stack app enable $id --ui ignis (or update).
+{
+	admin off
+	auto_https off
+}
+:8080 {
+	basic_auth {
+		$(ignis_env "$id" IGNIS_USER) $hash
+	}
+	reverse_proxy ${P}obsidian-$id-ignis:8080
+}
+EOF
+  chmod 644 "$dir/Caddyfile"
+  set_env "state/$id/ignis.env" IGNIS_LOGIN_SUM "$sum" force
+}
+
+ignis_healthy() {
+  [ "$(docker inspect -f '{{.State.Health.Status}}' "${P}obsidian-$1-ignis" 2>/dev/null)" = healthy ] || return 1
+  # through the login: refused without it, served with it
+  docker exec "${P}obsidian-$1-ignis-login" wget -qO /dev/null http://127.0.0.1:8080/ 2>/dev/null && return 1
+  docker exec "${P}obsidian-$1-ignis-login" wget -qO /dev/null \
+    --header "Authorization: Basic $(printf '%s:%s' "$(ignis_env "$1" IGNIS_USER)" "$(ignis_env "$1" IGNIS_PASSWORD)" | base64 | tr -d '\n')" \
+    http://127.0.0.1:8080/
+}
+
+ignis_enable() {
+  local id="$1" f="state/$1/ignis.env" port ans img
+  say "Setting up Ignis for '$id'"
+  info "Obsidian runs in your browser tab; Ignis serves it vaults/$id/. No AI app tools (those need the desktop app)."
+  mkdir -p "state/$id/ignis/data" "state/$id/ignis/obsidian-app" "state/$id/ignis/login"
+  [ -f "$f" ] || { : > "$f"; chmod 600 "$f"; }
+  set_env "$f" IGNIS_USER obsidian
+  if [ -z "$(ignis_env "$id" IGNIS_PASSWORD)" ]; then set_env "$f" IGNIS_PASSWORD "$(openssl rand -hex 12)"; fi
+  grep -q '^IGNIS_ORIGINS=' "$f" || set_env "$f" IGNIS_ORIGINS ""
+  if [ -z "$(ignis_env "$id" IGNIS_PORT)" ]; then
+    port="$(next_app_port)"
+    ask "Port for Ignis, on localhost [$port]: " ans ignis-port
+    set_env "$f" IGNIS_PORT "${ans:-$port}" force
+  fi
+  own -R "state/$id/ignis/data"
+  own -R "state/$id/ignis/obsidian-app"
+
+  # git sync would otherwise commit the open-tabs state
+  if [ -d "vaults/$id/.git/info" ] && ! grep -qx '.obsidian/workspace.json' "vaults/$id/.git/info/exclude" 2>/dev/null; then
+    printf '%s\n' .obsidian/workspace.json .obsidian/workspace-mobile.json >> "vaults/$id/.git/info/exclude"
+  fi
+
+  for img in $(ignis_images); do pull "$img" "Ignis"; done
+  ignis_login "$id"
+  set_env "$f" IGNIS_ENABLED on force
+  write_compose
+  step "Starting Ignis" dc --progress plain up -d "$id-ignis" "$id-ignis-login" \
+    || { set_env "$f" IGNIS_ENABLED off force; write_compose; die "Ignis didn't start"; }
+  step "Waiting for Ignis (the first start downloads Obsidian)" until_ok 120 ignis_healthy "$id" \
+    || die "Ignis didn't start — check: $ME logs ignis:$id"
+  ignis_show "$id"
+}
+
+ignis_show() {
+  local id="$1" port; port="$(ignis_env "$id" IGNIS_PORT)"
+  ok "Ignis is running for '$id'"
+  kv "Browser" "http://localhost:$port ${C_DIM}(this server only)${C_0}"
+  kv "Login" "$(ignis_env "$id" IGNIS_USER) ${C_DIM}/ IGNIS_PASSWORD in state/$id/ignis.env${C_0}"
+  kv "Elsewhere" "ssh -L $port:localhost:$port <this server>, then the same URL"
+  kv "Own address" "behind your HTTPS proxy: add it to IGNIS_ORIGINS in state/$id/ignis.env"
 }
 
 cmd_app() {
@@ -1679,9 +1829,15 @@ cmd_app() {
         printf '  %-20s %s\n' "$id" "$(dot "$(ours app "$id" | head -1)")"
         kv "Browser UI" "http://localhost:$(app_env "$id" APP_PORT)"
       done
-      [ -n "$any" ] || info "No vault has the Obsidian app. Add it with: $ME app enable <vault id>"
+      for id in $(reg list | cut -f1); do
+        ignis_on "$id" || continue
+        any=1
+        printf '  %-20s %s\n' "$id (Ignis)" "$(dot "$(ours ignis "$id" | head -1)")"
+        kv "Browser" "http://localhost:$(ignis_env "$id" IGNIS_PORT)"
+      done
+      [ -n "$any" ] || info "No vault has Obsidian. Add it with: $ME app enable <vault id>"
       ;;
-    *) die "usage: $ME app <status | enable [id] | disable [id] | run <id> <command...>>" ;;
+    *) die "usage: $ME app <status | enable [id] [--ui desktop|ignis|both] | disable [id] [--ui desktop|ignis] | run <id> <command...>>" ;;
   esac
 }
 
@@ -1871,9 +2027,15 @@ vaults_json() {
     printf ',"problem":%s' "$(json_str "$(sync_problem "$id")")"
     if grep -qx "$id" <<< "$apps"; then
       printf ',"app":{"enabled":true,"port":%s,"container":' "$(json_str "$(app_env "$id" APP_PORT)")"
-      container_json "$(ours app "$id" | head -1)"; printf '}}'
+      container_json "$(ours app "$id" | head -1)"; printf '}'
     else
-      printf ',"app":{"enabled":false}}'
+      printf ',"app":{"enabled":false}'
+    fi
+    if ignis_on "$id"; then
+      printf ',"ignis":{"enabled":true,"port":%s,"container":' "$(json_str "$(ignis_env "$id" IGNIS_PORT)")"
+      container_json "$(ours ignis "$id" | head -1)"; printf '}}'
+    else
+      printf ',"ignis":{"enabled":false}}'
     fi
   done <<< "$(reg list)"
   printf ']\n'
@@ -2071,6 +2233,10 @@ cmd_status() {
   for a in $(reg apps); do
     printf '  %-20s %-43s %s\n' "$a" "Obsidian app on localhost:$(app_env "$a" APP_PORT)" "$(dot "$(ours app "$a" | head -1)")"
   done
+  for a in $(reg list | cut -f1); do
+    ignis_on "$a" || continue
+    printf '  %-20s %-43s %s\n' "$a" "Ignis on localhost:$(ignis_env "$a" IGNIS_PORT)" "$(dot "$(ours ignis "$a" | head -1)")"
+  done
 
   # containers labelled as ours whose vault is no longer in the registry
   local known orphan v
@@ -2088,6 +2254,7 @@ target_container() {
     mcp) ours core | grep -x "${P}obsidian-mcp" || true ;;
     couchdb) ours couchdb | head -1 ;;
     app:*) ours app "${1#app:}" | head -1 ;;
+    ignis:*) ours ignis "${1#ignis:}" | head -1 ;;
     *) ours sync "$1" | head -1 ;;
   esac
 }
@@ -2095,7 +2262,7 @@ target_container() {
 cmd_logs() {
   require_installed
   local target="${1:-}" follow="" c src
-  [ -n "$target" ] || die "usage: $ME logs <vault id | app:<id> | api | mcp | couchdb> [-f]"
+  [ -n "$target" ] || die "usage: $ME logs <vault id | app:<id> | ignis:<id> | api | mcp | couchdb> [-f]"
   [ "${2:-}" = "-f" ] && follow="-f"
   src="$(reg list | awk -F'\t' -v i="$target" '$1==i { print $2 }')"
   if [ "$src" = none ]; then echo "  '$target' has no sync, so there are no sync logs."; return; fi
@@ -2115,6 +2282,9 @@ cmd_restart() {
     app:*)
       app_on "${target#app:}" || die "the app isn't enabled for '${target#app:}'"
       dc restart "${target#app:}-app" >/dev/null 2>&1; ok "Restarted the Obsidian app for '${target#app:}'" ;;
+    ignis:*)
+      ignis_on "${target#ignis:}" || die "Ignis isn't enabled for '${target#ignis:}'"
+      dc restart "${target#ignis:}-ignis" "${target#ignis:}-ignis-login" >/dev/null 2>&1; ok "Restarted Ignis for '${target#ignis:}'" ;;
     all)
       dc restart >/dev/null 2>&1 || true
       ok "Restarted everything: $(dc ps --services 2>/dev/null | paste -sd ' ' -)"
@@ -2230,6 +2400,9 @@ cmd_licenses() {
   lic "obsidian-headless (Obsidian Sync)" "Proprietary, Dynalist Inc." "installed from npm; not included"
   lic "LinuxServer.io Obsidian image" "GPL-3.0" "pulled (optional Obsidian app)"
   lic "Obsidian desktop app" "Proprietary, Dynalist Inc." "inside that image; not included"
+  lic "Ignis" "AGPL-3.0" "image pulled (optional Ignis add-on)"
+  lic "Obsidian (for Ignis)" "Proprietary, Dynalist Inc." "downloaded by Ignis; not included"
+  lic "Caddy" "Apache-2.0" "image pulled (login in front of Ignis)"
   lic "Caddy / Tailscale / cloudflared" "Apache-2.0 / BSD-3 / Apache-2.0" "optional HTTPS for CouchDB"
   lic "git, OpenSSH (Alpine packages)" "GPL-2.0 / BSD" "installed in the git-sync image"
   lic "docker:cli image" "Apache-2.0" "base of the optional manager"
@@ -2350,7 +2523,7 @@ parse_opts() {
     case "$1" in
       --yes|-y) NONINTERACTIVE=1; PRESET[confirm]=y ;;
       --json) JSON=1 ;;
-      --name|--prefix|--source|--device-url|--app|--app-port|--plugins|--settings-sync|--plugin-changes|--git-repo|--official-vault|--reuse-login|--tail|--https|--livesync-version|--domain|--acme-email|--ts-hostname|--tailscale-serve)
+      --name|--prefix|--source|--device-url|--app|--app-port|--ui|--ignis-port|--plugins|--settings-sync|--plugin-changes|--git-repo|--official-vault|--reuse-login|--tail|--https|--livesync-version|--domain|--acme-email|--ts-hostname|--tailscale-serve)
         [ $# -ge 2 ] || die "$1 needs a value"
         key="${1#--}"; val="$2"
         case "$key" in
@@ -2361,6 +2534,7 @@ parse_opts() {
               *) die "$1 takes yes or no" ;;
             esac ;;
         esac
+        [ "$key" != ui ] || case "${val,,}" in desktop|ignis|both) val="${val,,}" ;; *) die "--ui takes desktop, ignis or both" ;; esac
         PRESET[$key]="$val"; shift ;;
       --url)
         CHANGE_URL=1

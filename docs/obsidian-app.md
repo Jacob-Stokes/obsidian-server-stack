@@ -25,3 +25,25 @@ Enabling it asks whether to turn off Obsidian's restricted mode, which otherwise
 It's the heaviest part by far: 325–400 MB of RAM per vault while idle, against about 230 MB for the whole stack without it. Starting with 13 community plugins took about 870 MB before settling, and the browser tab adds more while open. The image is a 1.3 GB download and about 5 GB on disk. If Obsidian exits, including when its window is closed in the browser, it is reopened within about 30 seconds.
 
 Each vault gets its own app container rather than sharing one. Obsidian can open several vaults in one container, and the CLI can target each, but in testing it saved almost no memory (two vaults in one container used about 675 MB, the same as two containers), since most of the cost is per window. It also let one vault's plugins read the other vaults, and resizing the shared screen for one vault's screenshots left the other vault's window the wrong size.
+
+## Ignis: Obsidian as a web app
+
+For using Obsidian yourself in a browser, rather than giving AI tools the app, there is a lighter option: [Ignis](https://github.com/Nystik-gh/ignis). It runs Obsidian's own code as a web app in the browser tab, and the server only serves the vault's files to it. `obsidian-stack app enable <id> --ui ignis` adds it; without `--ui`, `app enable` asks which form to use.
+
+| | Desktop app (`--ui desktop`) | Ignis (`--ui ignis`) |
+|---|---|---|
+| Where Obsidian runs | On the server, shown in the tab as a remote desktop | In the browser tab itself |
+| AI app tools (`obsidian_app_*`) | Yes | No |
+| Feel in the browser | Streamed screen: some lag, no native text selection or spellcheck | Like a web page, including on phones |
+| Server memory while idle | 325–400 MB | About 60 MB with its login |
+| Disk | 1.3 GB download, about 5 GB on disk | About 470 MB on disk, plus Obsidian (25 MB) downloaded on first start |
+| Plugins | All, as on the desktop | Most; those that need Node.js or start programs do not work |
+
+`--ui both` runs both on the same folder: Ignis for you, the desktop app for the AI tools. `app disable <id>` stops both, or one with `--ui desktop` or `--ui ignis`.
+
+- **Login:** Ignis has none of its own, so a small Caddy container in front asks for one, from `state/<id>/ignis.env` (`IGNIS_USER`, and a generated `IGNIS_PASSWORD`). After changing either, run `obsidian-stack app enable <id> --ui ignis` again. It listens on localhost only, from port 7300 up, like the desktop app.
+- **From another device:** browsers only run Ignis from `localhost` or over HTTPS. An SSH tunnel (`ssh -L 7301:localhost:7301 server`) keeps the `localhost` address. Behind an HTTPS proxy of your own, add its address to `IGNIS_ORIGINS` in `state/<id>/ignis.env` (for example `https://notes.example.com`) and run `app enable` again; Ignis refuses live updates to pages served from addresses it doesn't list.
+- **Same files, no extra sync:** Ignis opens `vaults/<id>/`, and the vault's own sync keeps that folder current. Changes made on the server appear in an open tab, and edits in the tab are written straight to the folder. Ignis's own sync options, Obsidian Sync inside the tab and its Headless Sync server plugin, are off and best left off, as they would be a second sync client on the same folder.
+- **Its files:** Ignis's settings and plugin state are in `state/<id>/ignis/data/`, and the Obsidian app it downloads from obsidian.md in `state/<id>/ignis/obsidian-app/`. `obsidian-stack logs ignis:<id>` and `restart ignis:<id>` work as for the desktop app.
+
+Ignis is AGPL-3.0 and pinned to a release tested with the stack (0.9.1, with Obsidian 1.15.1). It is an independent project, not made by Obsidian.

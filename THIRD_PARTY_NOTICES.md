@@ -67,6 +67,20 @@ opening Settings (`"cli": true` in `obsidian.json`) was documented by
 [obsidianless](https://github.com/lucastraba/obsidianless) (MIT); no code
 from that project is used.
 
+## extras/ignis/
+
+Original compose template. The images it runs are pulled as is; nothing
+from them is vendored here:
+[`nobbe/ignis`](https://hub.docker.com/r/nobbe/ignis)
+([source](https://github.com/Nystik-gh/ignis), AGPL-3.0), published by the
+Ignis project, and the official [`caddy`](https://hub.docker.com/_/caddy)
+image ([source](https://github.com/caddyserver/caddy), Apache-2.0) for the
+login in front of it. On first start Ignis downloads the Obsidian app,
+proprietary software of Dynalist Inc., from Obsidian's own releases; this
+repository neither includes nor redistributes it. The stack runs Ignis
+unmodified, so its published source is the corresponding source the
+AGPL asks for.
+
 ## extras/manager/
 
 Original Dockerfile, compose file and `manager.py`. The image is built from

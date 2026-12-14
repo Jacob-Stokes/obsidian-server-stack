@@ -1,0 +1,48 @@
+## One vault's Ignis, for vaults.compose.yml (written by obsidian-stack when
+## Ignis is enabled; @PORT@ is its browser UI port). Ignis runs Obsidian as a
+## web app: the browser tab runs Obsidian, and this server only serves the
+## vault's files. Ignis has no login of its own, so Caddy sits in front with
+## the login from state/@ID@/ignis.env (written to state/@ID@/ignis/login/).
+  @ID@-ignis:
+    image: nobbe/ignis:0.9.1@sha256:5d36eb4d355af2f9be570475626633e27ec56c4a032e465711eeadfa4f168186
+    container_name: @P@obsidian-@ID@-ignis
+    labels:
+      obsidian-server-stack.id: "@STACK_ID@"
+      obsidian-server-stack.vault: "@ID@"
+      obsidian-server-stack.role: ignis
+    restart: unless-stopped
+    environment:
+      PUID: 1000
+      PGID: 1000
+      VAULT_ROOT: /vaults
+      AUTO_CREATE_DEFAULT: "false"
+      # only pages served from these addresses may open its live-update socket
+      WS_ORIGINS: "@ORIGINS@"
+    volumes:
+      - ./vaults/@ID@:/vaults/@ID@
+      - ./state/@ID@/ignis/data:/app/data
+      # Obsidian itself, downloaded from obsidian.md on first start
+      - ./state/@ID@/ignis/obsidian-app:/app/obsidian-app
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 10s
+      start_period: 180s
+    networks:
+      - obsidian-net
+  @ID@-ignis-login:
+    image: caddy:2.11@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    container_name: @P@obsidian-@ID@-ignis-login
+    labels:
+      obsidian-server-stack.id: "@STACK_ID@"
+      obsidian-server-stack.vault: "@ID@"
+      obsidian-server-stack.role: ignis-login
+    restart: unless-stopped
+    depends_on:
+      - @ID@-ignis
+    volumes:
+      - ./state/@ID@/ignis/login:/etc/caddy:ro
+    ports:
+      - "127.0.0.1:@PORT@:8080"
+    networks:
+      - obsidian-net
