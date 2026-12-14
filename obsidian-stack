@@ -300,6 +300,12 @@ Usage: obsidian-stack [--dir PATH] [command]
                       MCP URL and bearer token
   manager [status]    optional: let AI tools manage this install (opt-in):
   manager enable|disable
+  config              every setting in this install's env files, with its value
+  config set KEY=VALUE… [--vault ID]
+                      change settings; restarts what uses them, and puts the
+                      old values back if it doesn't come up
+  config set KEY      change a secret (prompt or piped in; Enter makes one)
+  config get KEY [--vault ID] [--show-secret]
   licenses [--full]   licences of the stack and what it uses (--full: texts)
   link [NAME]         put this install's obsidian-stack on PATH
                       (/usr/local/bin/NAME, default obsidian-stack)
@@ -310,6 +316,8 @@ this script lives in.
 Without questions: --yes answers every question with its default, and
 these options answer specific ones:
   --name NAME  --prefix PREFIX|none (first install only)
+  --mcp-port N (default 7002; the next free one if taken)
+  --set KEY=VALUE  any other .env setting (see: config), e.g. OBSIDIAN_TIMEZONE
   --source livesync|existing-livesync|official|git|none
   --device-url URL  --git-repo URL  --official-vault NAME  --reuse-login yes|no
   --app yes|no  --ui desktop|ignis|both  --app-port N  --ignis-port N
@@ -1531,17 +1539,43 @@ app_cli() {
 
 app_env() { grep "^$2=" "state/$1/app.env" 2>/dev/null | cut -d= -f2- | tr -d '"'; }
 
-next_app_port() {
-  local port=7300 used
-  # ports this install's apps use, ports any container publishes (seen from
-  # the manager add-on too, unlike ss), and ports host processes listen on
-  used="$(cat state/*/app.env state/*/ignis.env 2>/dev/null | sed -n 's/^\(APP\|IGNIS\)_PORT="\{0,1\}\([0-9]*\).*/\2/p'
-          docker ps --format '{{.Ports}}' 2>/dev/null | grep -oE ':[0-9]+->' | sed 's/[^0-9]//g'
-          ss -ltn 2>/dev/null | awk 'NR > 1 {print $4}' | sed 's/.*://')"
-  while grep -qx "$port" <<< "$used"; do
-    port=$((port + 1))
-  done
+# Ports in use: this install's apps and Ignis, ports any container publishes
+# (seen from the manager add-on too, unlike ss), and ports host processes
+# listen on
+used_ports() {
+  cat state/*/app.env state/*/ignis.env 2>/dev/null | sed -n 's/^\(APP\|IGNIS\)_PORT="\{0,1\}\([0-9]*\).*/\2/p'
+  docker ps --format '{{.Ports}}' 2>/dev/null | grep -oE ':[0-9]+->' | sed 's/[^0-9]//g'
+  ss -ltn 2>/dev/null | awk 'NR > 1 {print $4}' | sed 's/.*://'
+  return 0
+}
+port_taken() { grep -qx "$1" <<< "$(used_ports)"; }
+next_free_port() {
+  local port="$1" used; used="$(used_ports)"
+  while grep -qx "$port" <<< "$used"; do port=$((port + 1)); done
   echo "$port"
+}
+next_app_port() { next_free_port 7300; }
+
+# The MCP's port, on a first install: --mcp-port, else 7002 (MCP_PORT in .env),
+# unless something already listens there, when the installer offers the next
+# free one.
+choose_mcp_port() {
+  local cur="${MCP_PORT:-7002}" want="${PRESET[mcp-port]:-}" a owner
+  owner="$(docker container inspect -f "{{ index .Config.Labels \"$LABEL.id\" }}" "${P}obsidian-mcp" 2>/dev/null || true)"
+  if [ -n "$want" ]; then
+    [ "$want" = "$cur" ] || [ "$owner" = "$STACK_ID" ] || cfg_port_ok "$want" "" || die "pick another --mcp-port"
+  else
+    # this install's own MCP holds it on a re-run
+    [ -n "$STACK_ID" ] && [ "$owner" = "$STACK_ID" ] && return 0
+    port_taken "$cur" || return 0
+    want="$(next_free_port "$cur")"
+    warn "Port $cur is already in use on this machine"
+    ask "Port for the MCP, on localhost [$want]: " a mcp-port
+    if [ -n "$a" ]; then cfg_port_ok "$a" "" || die "pick another port: $ME install --mcp-port N"; want="$a"; fi
+  fi
+  set_env .env MCP_PORT "$want" force
+  ok "MCP port: $want"
+  load_env
 }
 
 vault_src() { reg list | awk -F'\t' -v i="$1" '$1==i { print $2 }'; }
@@ -1793,7 +1827,8 @@ ignis_enable() {
   ignis_login "$id"
   set_env "$f" IGNIS_ENABLED on force
   write_compose
-  step "Starting Ignis" dc --progress plain up -d "$id-ignis" "$id-ignis-login" \
+  # --force-recreate: the login reads its Caddyfile only at start
+  step "Starting Ignis" sh -c "docker compose --progress plain up -d $id-ignis && docker compose --progress plain up -d --force-recreate $id-ignis-login" \
     || { set_env "$f" IGNIS_ENABLED off force; write_compose; die "Ignis didn't start"; }
   step "Waiting for Ignis (the first start downloads Obsidian)" until_ok 120 ignis_healthy "$id" \
     || die "Ignis didn't start — check: $ME logs ignis:$id"
@@ -2097,6 +2132,19 @@ cmd_install() {
   # never needs obsidian-mcp restarted (which, through the manager add-on,
   # would cut off the very request doing it).
   if [ -z "${OBSIDIAN_APP_TOKEN:-}" ]; then set_env .env OBSIDIAN_APP_TOKEN "$(openssl rand -hex 32)"; ok "Generated the Obsidian app token"; fi
+  load_env
+  choose_mcp_port
+  # --set KEY=VALUE: any other setting of this install's .env
+  local kv key line kind scope
+  for kv in "${SETS[@]+"${SETS[@]}"}"; do
+    key="${kv%%=*}"; line="$(cfg_line "$key")"
+    read -r _ scope kind _ <<< "$line"
+    [ -n "$line" ] && [ "$scope" = stack ] || die "--set takes this install's .env settings (see $ME config); $key isn't one"
+    case "$kind" in fixed|via:*|token|secret) die "--set can't set $key (see $ME config)" ;; esac
+    [[ "$kv" == *=* ]] || die "--set takes KEY=VALUE"
+    cfg_check "$key" "$kind" "${kv#*=}" "$(cfg_read .env "$key")" || die "--set $kv: not set"
+    set_env .env "$key" "${kv#*=}" force; ok "$key = ${kv#*=}"
+  done
   load_env
 
   # Catch a name collision before docker does. A container is ours if it
@@ -2515,7 +2563,313 @@ TEXT
 
 # parse_opts ARGS... — options that answer questions become PRESET entries;
 # everything else is left in ARGS for the command.
+# --- settings: obsidian-stack config ------------------------------------------
+#
+# Every setting in this install's env files, readable and changeable from the
+# CLI, so nothing needs a text editor. One line per setting:
+#   KEY SCOPE KIND DETAIL
+# SCOPE is the file: stack (.env), couchdb (sync/couchdb/.env), app
+# (state/<id>/app.env), ignis (state/<id>/ignis.env). KIND says what it takes:
+# text, name, int, port, bind ([address:]port), tz, url, origins, size, one-of:a,b;
+# token (a secret; generated when none is given) and secret (must be given).
+# fixed: can't change after install. via:<command>: another command sets it.
+# Not here: the copies other files keep (INSTANCE_PREFIX, VAULT_DIR… in the
+# vault files) and each vault's sync settings (sync.env), which add and
+# resync own, since devices hold the same values.
+CFG_KEYS='
+INSTANCE_PREFIX stack fixed Start of every container, network and volume name
+STACK_ID stack fixed Labels this install'"'"'s containers
+API_KEY stack token Shared secret between obsidian-mcp and obsidian-api
+MCP_BEARER_TOKEN stack token What MCP clients authenticate with
+OBSIDIAN_APP_TOKEN stack token Shared secret between obsidian-mcp and the Obsidian app
+OBSIDIAN_MANAGER_TOKEN stack via:manager Shared secret for the manager add-on
+OBSIDIAN_DAILY_FOLDER stack text Folder for daily notes (default Journal)
+OBSIDIAN_TIMEZONE stack tz Time zone for dates in notes, e.g. Europe/London (default UTC)
+OBSIDIAN_MAX_ATTACHMENT_BYTES stack int Largest attachment the MCP reads or writes (default 10485760)
+MCP_PORT stack port The MCP'"'"'s port, on localhost (default 7002)
+MCP_OAUTH_ISSUER stack url OAuth provider for MCP clients; empty keeps OAuth off
+MCP_OAUTH_CANONICAL_URL stack url Public URL clients reach the MCP at
+MCP_OAUTH_JWKS_URI stack url Provider keys (default <issuer>/jwks/)
+MCP_OAUTH_AUDIENCE stack text Expected aud claim (default the canonical URL)
+MCP_OAUTH_SCOPES stack text Scopes a token must carry, space-separated
+LIVESYNC_RELEASE stack via:livesync The LiveSync release this install runs
+COMPOSE_PROFILES stack via:address Which HTTPS option CouchDB uses
+COUCHDB_USER couchdb fixed CouchDB admin, set when CouchDB was created; devices hold it too
+COUCHDB_PASSWORD couchdb fixed CouchDB admin password, set when CouchDB was created; devices hold it too
+COUCHDB_PORT couchdb bind Where CouchDB listens, [address:]port (default 127.0.0.1:5984)
+COUCHDB_DEVICE_URL couchdb url Address devices use, put into Setup URIs
+TS_SERVE_PORT couchdb via:address HTTPS port tailscale serve uses
+COUCHDB_DOMAIN couchdb text Domain for the Caddy HTTPS option
+ACME_EMAIL couchdb text Email for the Caddy HTTPS certificate
+TS_HOSTNAME couchdb text Machine name for the Tailscale option (default livesync)
+TS_AUTHKEY couchdb secret Auth key for the Tailscale option
+CF_TUNNEL_TOKEN couchdb secret Token for the Cloudflare tunnel option
+APP_USER app name Browser UI login user
+APP_PASSWORD app token Browser UI login password
+APP_PORT app port Browser UI port, on localhost
+APP_COMMANDS app text Commands the MCP may run, comma-separated patterns (* for all)
+APP_EXTENSIONS app one-of:manage,read Whether the MCP may change plugins, themes and snippets
+APP_SCREENSHOT_SIZE app size Default screenshot size, WIDTHxHEIGHT@SCALE
+TZ app tz The app'"'"'s time zone
+IGNIS_USER ignis name Login user
+IGNIS_PASSWORD ignis token Login password
+IGNIS_PORT ignis port Port, on localhost
+IGNIS_ORIGINS ignis origins More addresses Ignis may be served from, comma-separated
+'
+
+cfg_line() { awk -v k="$1" '$1==k' <<< "$CFG_KEYS"; }
+cfg_file() {
+  case "$1" in
+    stack) echo .env ;;
+    couchdb) echo sync/couchdb/.env ;;
+    app) echo "state/$2/app.env" ;;
+    ignis) echo "state/$2/ignis.env" ;;
+  esac
+}
+cfg_read() { [ -f "$1" ] && grep "^$2=" "$1" | tail -1 | cut -d= -f2- | sed 's/^"\(.*\)"$/\1/' || true; }
+cfg_via() {
+  case "$1" in
+    manager) echo "$ME manager enable|disable" ;;
+    livesync) echo "$ME livesync version" ;;
+    address) echo "$ME address" ;;
+  esac
+}
+# the vaults a scope applies to
+cfg_vaults() {
+  case "$1" in
+    app) reg apps ;;
+    ignis) for v in $(reg list | cut -f1); do ignis_on "$v" && echo "$v"; done ;;
+  esac
+  return 0
+}
+cfg_vault_for() {   # cfg_vault_for SCOPE KEY — the vault --vault names, or the only one
+  local scope="$1" key="$2" v="${PRESET[vault]:-}" all
+  all="$(cfg_vaults "$scope")"
+  if [ -z "$v" ]; then
+    [ -n "$all" ] || die "$key belongs to the $([ "$scope" = app ] && echo "Obsidian app" || echo Ignis), which no vault has: $ME app enable <id>$([ "$scope" = ignis ] && echo " --ui ignis")"
+    [ "$(grep -c . <<< "$all")" = 1 ] || die "$key is per vault: add --vault <id> (one of: $(echo $all))"
+    v="$all"
+  fi
+  grep -qx "$v" <<< "$all" || die "$key belongs to the $([ "$scope" = app ] && echo "Obsidian app" || echo Ignis), which isn't on for '$v': $ME app enable $v$([ "$scope" = ignis ] && echo " --ui ignis")"
+  echo "$v"
+}
+
+cfg_port_ok() {   # a port number nothing else uses (its current value is fine)
+  [[ "$1" =~ ^[0-9]+$ ]] && [ "$1" -ge 1 ] && [ "$1" -le 65535 ] || { warn "$1 isn't a port number"; return 1; }
+  [ "$1" = "$2" ] && return 0
+  ! port_taken "$1" || { warn "port $1 is already in use on this machine"; return 1; }
+}
+
+# cfg_check KEY KIND VALUE CURRENT — is VALUE acceptable?
+cfg_check() {
+  local key="$1" kind="$2" v="$3" o
+  # these files are sourced by bash: no quotes, $, backticks or backslashes
+  case "$v" in *'"'*|*'$'*|*'`'*|*'\'*|*$'\n'*) warn "$key can't contain \" \$ \` or \\"; return 1 ;; esac
+  [ -n "$v" ] || case "$kind" in port|int|size|one-of:*) warn "$key needs a value"; return 1 ;; *) return 0 ;; esac
+  case "$kind" in
+    int) [[ "$v" =~ ^[1-9][0-9]*$ ]] || { warn "$key takes a whole number"; return 1; } ;;
+    port) cfg_port_ok "$v" "$4" ;;
+    bind) [[ "$v" =~ ^(([0-9]{1,3}\.){3}[0-9]{1,3}:)?[0-9]{1,5}$ ]] || { warn "$key takes [address:]port, e.g. 127.0.0.1:5984"; return 1; } ;;
+    tz) [[ "$v" =~ ^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$ ]] && { [ ! -d /usr/share/zoneinfo ] || [ -f "/usr/share/zoneinfo/$v" ]; } \
+          || { warn "$key takes a time zone name such as Europe/London"; return 1; } ;;
+    url) [[ "$v" =~ ^https?://[^[:space:]]+$ ]] || { warn "$key takes an http:// or https:// address"; return 1; } ;;
+    origins) for o in ${v//,/ }; do [[ "$o" =~ ^https?://[^/[:space:]]+$ ]] || { warn "$o: give each address as scheme://host[:port], no path"; return 1; }; done ;;
+    size) [[ "$v" =~ ^[0-9]+x[0-9]+(@[0-9.]+)?$ ]] || { warn "$key takes WIDTHxHEIGHT@SCALE, e.g. 1600x1000@2"; return 1; } ;;
+    one-of:*) o="${kind#one-of:}"; [[ ",$o," == *",$v,"* ]] || { warn "$key takes one of: ${o//,/, }"; return 1; } ;;
+    name) [[ "$v" =~ ^[A-Za-z0-9._-]+$ ]] || { warn "$key takes letters, digits, . _ and - only"; return 1; } ;;
+  esac
+}
+
+# a secret's new value: OBSIDIAN_STACK_SECRET, piped stdin, a hidden prompt,
+# or (token, or --yes) a generated one. Never an option, so it stays out of
+# shell history and process lists.
+cfg_secret_value() {
+  local key="$1" kind="$2" v=""
+  if [ -n "${OBSIDIAN_STACK_SECRET:-}" ]; then v="$OBSIDIAN_STACK_SECRET"
+  elif [ ! -t 0 ]; then IFS= read -r v || true
+  elif [ -z "$NONINTERACTIVE" ]; then
+    if [ "$kind" = token ]; then ask_secret "New $key (hidden; Enter makes a new random one): " v >&2
+    else ask_secret "New $key (hidden): " v >&2; fi
+  fi
+  if [ -z "$v" ]; then
+    [ "$kind" = token ] || die "$key needs a value: pipe it in, or set OBSIDIAN_STACK_SECRET"
+    case "$key" in *PASSWORD) v="$(openssl rand -hex 12)" ;; *) v="$(openssl rand -hex 32)" ;; esac
+  fi
+  printf '%s' "$v"
+}
+
+cmd_config() {
+  require_installed
+  local sub="${1:-list}"; [ $# -gt 0 ] && shift
+  case "$sub" in
+    list) cfg_list ;;
+    get) cfg_get "$@" ;;
+    set) cfg_set "$@" ;;
+    *) die "usage: $ME config [list | get KEY | set KEY=VALUE… | set SECRET_KEY] [--vault ID]" ;;
+  esac
+}
+
+cfg_list() {
+  local key scope kind detail id ids f v shown first=1 last=""
+  [ -n "$JSON" ] && printf '['
+  while read -r key scope kind detail; do
+    [ -n "$key" ] || continue
+    case "$scope" in
+      stack) ids="-" ;;
+      couchdb) [ -f sync/couchdb/.env ] || continue; ids="-" ;;
+      *) ids="$(cfg_vaults "$scope")"; [ -n "${PRESET[vault]:-}" ] && ids="$(grep -x "${PRESET[vault]}" <<< "$ids" || true)" ;;
+    esac
+    for id in $ids; do
+      f="$(cfg_file "$scope" "$id")"; v="$(cfg_read "$f" "$key")"
+      if [ -n "$JSON" ]; then
+        [ -n "$first" ] || printf ','; first=""
+        printf '{"key":%s,"file":%s,"vault":%s,"secret":%s,"value":%s,"change":%s,"about":%s}' \
+          "$(json_str "$key")" "$(json_str "$f")" "$([ "$id" = - ] && echo null || json_str "$id")" \
+          "$(case "$kind" in token|secret) echo true ;; *) echo false ;; esac)" \
+          "$(case "$kind" in token|secret) echo null ;; *) json_str "$v" ;; esac)" \
+          "$(case "$kind" in fixed) json_str fixed ;; via:*) json_str "$(cfg_via "${kind#via:}")" ;; *) json_str set ;; esac)" \
+          "$(json_str "$detail")"
+        continue
+      fi
+      if [ "$f" != "$last" ]; then
+        last="$f"
+        case "$scope" in
+          stack) say "This install ${C_DIM}(.env)${C_0}" ;;
+          couchdb) say "CouchDB, for self-hosted LiveSync ${C_DIM}(sync/couchdb/.env)${C_0}" ;;
+          app) say "Obsidian app for '$id' ${C_DIM}($f)${C_0}" ;;
+          ignis) say "Ignis for '$id' ${C_DIM}($f)${C_0}" ;;
+        esac
+      fi
+      case "$kind" in
+        token|secret) shown="$([ -n "$v" ] && echo "(set, hidden)" || echo "(empty)")" ;;
+        *) shown="${v:-${C_DIM}(empty)${C_0}}" ;;
+      esac
+      case "$kind" in
+        fixed) shown="$shown ${C_DIM}· fixed${C_0}" ;;
+        via:*) shown="$shown ${C_DIM}· set with: $(cfg_via "${kind#via:}")${C_0}" ;;
+      esac
+      printf '  %-30s %s\n' "$key" "$shown"
+      printf '  %-30s %s%s%s\n' "" "$C_DIM" "$detail" "$C_0"
+    done
+  done <<< "$CFG_KEYS"
+  if [ -n "$JSON" ]; then printf ']\n'; return; fi
+  echo
+  info "Change one: $ME config set KEY=VALUE [--vault ID]. Secrets: $ME config set KEY (prompts)"
+}
+
+cfg_get() {
+  local key="${1:-}" line scope kind id v
+  [ -n "$key" ] || die "usage: $ME config get KEY [--vault ID] [--show-secret]"
+  line="$(cfg_line "$key")"; [ -n "$line" ] || die "no setting $key (list them: $ME config)"
+  read -r _ scope kind _ <<< "$line"
+  id=-; case "$scope" in app|ignis) id="$(cfg_vault_for "$scope" "$key")" ;; couchdb) [ -f sync/couchdb/.env ] || die "this install has no CouchDB (self-hosted LiveSync)" ;; esac
+  v="$(cfg_read "$(cfg_file "$scope" "$id")" "$key")"
+  case "$kind" in token|secret) [ -n "${PRESET[show-secret]:-}" ] || die "$key is a secret: add --show-secret to print it" ;; esac
+  printf '%s\n' "$v"
+}
+
+# config set KEY=VALUE… — writes them all, then restarts what reads them and
+# checks it came back. If it doesn't, the old values go back.
+cfg_set() {
+  [ $# -gt 0 ] || die "usage: $ME config set KEY=VALUE… [--vault ID], or $ME config set SECRET_KEY"
+  local arg key val line scope kind id f old n=0 secrets=0
+  local -a S_SCOPE=() S_ID=() S_KEY=() S_OLD=() S_NEW=() S_KIND=()
+  for arg in "$@"; do
+    key="${arg%%=*}"
+    line="$(cfg_line "$key")"; [ -n "$line" ] || die "no setting $key (list them: $ME config)"
+    read -r _ scope kind _ <<< "$line"
+    case "$kind" in
+      fixed) die "$key can't be changed after install ($(cfg_line "$key" | cut -d' ' -f4-))" ;;
+      via:*) die "$key is set with: $(cfg_via "${kind#via:}")" ;;
+    esac
+    case "$scope" in
+      couchdb) [ -f sync/couchdb/.env ] || die "this install has no CouchDB (self-hosted LiveSync)"; id=- ;;
+      app|ignis) id="$(cfg_vault_for "$scope" "$key")" ;;
+      *) id=- ;;
+    esac
+    f="$(cfg_file "$scope" "$id")"; old="$(cfg_read "$f" "$key")"
+    case "$kind" in
+      token|secret)
+        [[ "$arg" != *=* ]] || die "$key is a secret, so it isn't taken as an option (it would be in shell history): run $ME config set $key and give it at the prompt, or pipe it in"
+        secrets=$((secrets + 1)); [ "$secrets" -le 1 ] || die "one secret per command"
+        val="$(cfg_secret_value "$key" "$kind")"
+        cfg_check "$key" text "$val" "$old" || die "not changed" ;;
+      *)
+        [[ "$arg" == *=* ]] || die "give a value: $key=VALUE ($key= for empty)"
+        val="${arg#*=}"
+        cfg_check "$key" "$kind" "$val" "$old" || die "not changed" ;;
+    esac
+    [ "$val" != "$old" ] || { info "$key is already that"; continue; }
+    S_SCOPE+=("$scope"); S_ID+=("$id"); S_KEY+=("$key"); S_OLD+=("$old"); S_NEW+=("$val"); S_KIND+=("$kind")
+    n=$((n + 1))
+  done
+  [ "$n" -gt 0 ] || return 0
+
+  local i targets=""
+  for i in "${!S_KEY[@]}"; do
+    set_env "$(cfg_file "${S_SCOPE[$i]}" "${S_ID[$i]}")" "${S_KEY[$i]}" "${S_NEW[$i]}" force
+    case "${S_KIND[$i]}" in token|secret) ok "Changed ${S_KEY[$i]}" ;; *) ok "${S_KEY[$i]} = ${S_NEW[$i]:-(empty)}" ;; esac
+    [[ " $targets " == *" ${S_SCOPE[$i]}:${S_ID[$i]} "* ]] || targets="$targets ${S_SCOPE[$i]}:${S_ID[$i]}"
+  done
+
+  local t keys
+  for t in $targets; do
+    keys="$(for i in "${!S_KEY[@]}"; do [ "${S_SCOPE[$i]}:${S_ID[$i]}" = "$t" ] && echo "${S_KEY[$i]}"; done; true)"
+    if ! cfg_apply "${t%%:*}" "${t#*:}" "$keys"; then
+      for i in "${!S_KEY[@]}"; do
+        [ "${S_SCOPE[$i]}:${S_ID[$i]}" = "$t" ] && set_env "$(cfg_file "${S_SCOPE[$i]}" "${S_ID[$i]}")" "${S_KEY[$i]}" "${S_OLD[$i]}" force
+      done
+      warn "That didn't work, so the previous values are back; restarting with them"
+      cfg_apply "${t%%:*}" "${t#*:}" "$keys" || true
+      die "not changed (see above)"
+    fi
+  done
+
+  grep -qx MCP_BEARER_TOKEN <<< "$(printf '%s\n' "${S_KEY[@]}")" && info "MCP clients need the new token: $ME endpoint --show-token"
+  grep -qx COUCHDB_DEVICE_URL <<< "$(printf '%s\n' "${S_KEY[@]}")" && info "Devices set up with the old address need a new Setup URI: $ME setup-uri <vault id>"
+  return 0
+}
+
+# cfg_apply SCOPE ID KEYS — restart what reads a changed file, and check it
+cfg_apply() {
+  local scope="$1" id="$2" keys="$3" a services
+  case "$scope" in
+    stack)
+      load_env
+      services="obsidian-api obsidian-mcp"
+      manager_on && services="$services manager"
+      if grep -qx OBSIDIAN_APP_TOKEN <<< "$keys"; then
+        for a in $(reg apps); do
+          set_env "state/$a/app.env" OBSIDIAN_APP_TOKEN "$OBSIDIAN_APP_TOKEN" force
+          app_runtime_env "$a"; services="$services $a-app"
+        done
+      fi
+      # shellcheck disable=SC2086
+      step "Restarting $services" dc --progress plain up -d --no-build $services || return 1
+      step "Waiting for the MCP server" until_ok 30 curl -sf "$MCP_HEALTH" || { warn "obsidian-mcp didn't come up: $ME logs mcp"; return 1; } ;;
+    couchdb)
+      docker container inspect "${P}obsidian-couchdb" >/dev/null 2>&1 || return 0
+      load_env
+      # shellcheck disable=SC2046
+      step "Restarting CouchDB" dc --progress plain up -d --no-build couchdb \
+        $(dc config --services 2>/dev/null | grep -xE 'caddy|tailscale|cloudflared' || true) || return 1
+      step "Waiting for CouchDB" until_ok 30 sh -c "[ \"\$(docker inspect -f '{{.State.Health.Status}}' ${P}obsidian-couchdb)\" = healthy ]" \
+        || { warn "CouchDB didn't come up: $ME logs couchdb"; return 1; } ;;
+    app)
+      app_runtime_env "$id"; write_compose
+      step "Restarting the Obsidian app for '$id'" dc --progress plain up -d --no-build "$id-app" || return 1
+      step "Waiting for Obsidian" until_ok 60 app_healthy "$id" || { warn "the app didn't come up: $ME logs app:$id"; return 1; } ;;
+    ignis)
+      ignis_login "$id"; write_compose
+      # the login reads its Caddyfile only at start, and compose doesn't see the file change
+      step "Restarting Ignis for '$id'" dc --progress plain up -d --no-build "$id-ignis" \
+        && dc --progress plain up -d --no-build --force-recreate "$id-ignis-login" >>"$LOG" 2>&1 || return 1
+      step "Waiting for Ignis" until_ok 60 ignis_healthy "$id" || { warn "Ignis didn't come up: $ME logs ignis:$id"; return 1; } ;;
+  esac
+}
+
 ARGS=()
+SETS=()
 CHANGE_URL=""
 parse_opts() {
   local key val
@@ -2523,7 +2877,9 @@ parse_opts() {
     case "$1" in
       --yes|-y) NONINTERACTIVE=1; PRESET[confirm]=y ;;
       --json) JSON=1 ;;
-      --name|--prefix|--source|--device-url|--app|--app-port|--ui|--ignis-port|--plugins|--settings-sync|--plugin-changes|--git-repo|--official-vault|--reuse-login|--tail|--https|--livesync-version|--domain|--acme-email|--ts-hostname|--tailscale-serve)
+      --show-secret) PRESET[show-secret]=1 ;;
+      --set) [ $# -ge 2 ] || die "--set needs KEY=VALUE"; SETS+=("$2"); shift ;;
+      --name|--prefix|--source|--device-url|--app|--app-port|--ui|--ignis-port|--mcp-port|--vault|--plugins|--settings-sync|--plugin-changes|--git-repo|--official-vault|--reuse-login|--tail|--https|--livesync-version|--domain|--acme-email|--ts-hostname|--tailscale-serve)
         [ $# -ge 2 ] || die "$1 needs a value"
         key="${1#--}"; val="$2"
         case "$key" in
@@ -2571,6 +2927,7 @@ case "$cmd" in
   address) cmd_address ;;
   licenses|licences|license|licence|notices) cmd_licenses "$@" ;;
   app) cmd_app "$@" ;;
+  config|settings) cmd_config "$@" ;;
   link) cmd_link "$@" ;;
   help|-h|--help) usage ;;
   *) usage; exit 1 ;;
