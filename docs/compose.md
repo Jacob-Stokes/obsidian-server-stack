@@ -75,4 +75,4 @@ Plain `docker compose up -d` keeps the images already built either way.
 
 ## Not available this way
 
-The installer's helpers: Setup URIs, `resync`, the [manager](ai-management.md) (adding vaults from an AI tool) and `app enable`. The [Obsidian app](obsidian-app.md) add-on is a compose file of its own, in [`extras/obsidian-app`](https://github.com/Jacob-Stokes/obsidian-server-stack/tree/main/extras/obsidian-app).
+The installer's helpers: Setup URIs, `resync`, the [manager](ai-management.md) (adding vaults from an AI tool) and `app enable`. The [Obsidian app](obsidian-app.md) add-on is a compose file of its own, in [`extras/obsidian-app`](https://github.com/Jacob-Stokes/obsidian-server-stack/tree/main/extras/obsidian-app), and so is Ignis, in [`extras/ignis`](https://github.com/Jacob-Stokes/obsidian-server-stack/tree/main/extras/ignis).

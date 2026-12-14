@@ -47,7 +47,7 @@ When a client reads a note, it gets a hash of the server's copy. If it sends tha
 
 The core tools work directly on Markdown files. A test install with three vaults used about 230 MB of RAM at idle. [Memory use by service](https://jacob-stokes.github.io/obsidian-server-stack/installer/)
 
-- Enable the [Obsidian app](https://jacob-stokes.github.io/obsidian-server-stack/obsidian-app/) for a vault if you want to run community plugins, query Bases or take a screenshot of a canvas.
+- Enable the [Obsidian app](https://jacob-stokes.github.io/obsidian-server-stack/obsidian-app/) for a vault if you want to run community plugins, query Bases or take a screenshot of a canvas, or Ignis to use Obsidian in a browser.
 - Enable the [manager](https://jacob-stokes.github.io/obsidian-server-stack/ai-management/) if you want an MCP client to add vaults, check their sync status or generate LiveSync Setup URIs.
 
 For the layout on disk and day-to-day commands, see [How it works](https://jacob-stokes.github.io/obsidian-server-stack/how-it-works/) and the [obsidian-stack command reference](https://jacob-stokes.github.io/obsidian-server-stack/managing/).
