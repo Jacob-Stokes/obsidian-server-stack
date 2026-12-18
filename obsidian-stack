@@ -728,8 +728,8 @@ setup_none() {
 # workflow) has passed, and the default. GEN_URL is its Setup URI generator,
 # at that release's commit. Renovate moves both together.
 # renovate: datasource=github-tags depName=vrtmrz/obsidian-livesync
-LIVESYNC_VERSION=1.0.54
-GEN_URL=https://raw.githubusercontent.com/vrtmrz/obsidian-livesync/4a7ada47524669bb6b98979bd9a1c671916ecab9/utils/flyio/generate_setupuri.ts
+LIVESYNC_VERSION=1.0.57
+GEN_URL=https://raw.githubusercontent.com/vrtmrz/obsidian-livesync/7b90236b36ff1572df266fe418efa4a57d93c25a/utils/flyio/generate_setupuri.ts
 GEN_IMAGE=denoland/deno:2.4.5
 
 # Which LiveSync release this install runs, chosen once (LIVESYNC_RELEASE in
